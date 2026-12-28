@@ -307,12 +307,12 @@ allow it to be made available in an open source product and services built with
 it must meet strict requirements to ensure that the data is not misappropriated.
 
 One primary use case for `go-projectusat` is to serve as the address
-normalization component for `go-opm-core` (a privacy preserving entity matching
+normalization component for `poem-core` (a privacy preserving entity matching
 library) and similar person or patient matching technologies. While per query
 network latency and per query monetary costs might be reasonable, calling an
 external service for address verification would create an additional entity with
 access logs containing exactly the personally identifiable information and
-personal health information `go-opm-core` is intended to keep from being
+personal health information `poem-core` is intended to keep from being
 broadcast to parties that do not already have it.
 
 As documented in the sections on `WithParsedAddressVerifier()` and
