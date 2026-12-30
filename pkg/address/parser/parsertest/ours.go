@@ -496,4 +496,22 @@ var OursCases = []Case{
 		Input:  "123 MAIN ST\n2FL\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST FL 2\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "a lone number on its own line above the street, Pub 28 style, is an unnamed unit (go-projectusat#308)",
+		Input:  "9\n123 MAIN ST\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a lone letter on its own line above the street, Pub 28 style, is an unnamed unit (go-projectusat#308)",
+		Input:  "C\n123 MAIN ST\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # C\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a glued floor on its own line above the street, Pub 28 style, is FL n (go-projectusat#308)",
+		Input:  "2FL\n123 MAIN ST\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST FL 2\nSPRINGFIELD IL 62701",
+	},
 }

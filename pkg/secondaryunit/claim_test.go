@@ -197,10 +197,59 @@ func TestClaims(t *testing.T) {
 			want: []reading{},
 		},
 		{
-			// With no line on both sides it is not between the street line
-			// and the last line.
-			name: "bare number alone on the first line is not claimed",
+			// #308: on the first line with two lines below it, the unit is
+			// in the Publication 28 style, on the line above the street.
+			name: "bare unit number alone on the first line",
 			in:   "9\n123 MAIN ST\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"9", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"9", claim.PartSecondaryNumber, claim.ConfidenceLikely, "9"},
+			},
+		},
+		{
+			name: "bare letter alone on the first line",
+			in:   "c\n123 MAIN ST\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"c", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"c", claim.PartSecondaryNumber, claim.ConfidenceLikely, "C"},
+			},
+		},
+		{
+			name: "bare number, hyphen and letter alone on the first line",
+			in:   "4-B\n123 MAIN ST\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"4-B", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"4-B", claim.PartSecondaryNumber, claim.ConfidenceLikely, "4-B"},
+			},
+		},
+		{
+			name: "bare glued floor alone on the first line",
+			in:   "2FL\n123 MAIN ST\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"2FL", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "FL"},
+				{"2FL", claim.PartSecondaryNumber, claim.ConfidenceLikely, "2"},
+			},
+		},
+		{
+			// With one line below it there is no street line and last line
+			// for it to sit above.
+			name: "bare number alone on the first line of two is not claimed",
+			in:   "9\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
+		{
+			name: "bare number alone on a single line is not claimed",
+			in:   "9",
+			want: []reading{},
+		},
+		{
+			name: "bare number sharing the first line is not claimed",
+			in:   "9 ELM\n123 MAIN ST\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
+		{
+			name: "bare direction letter alone on the first line is not claimed",
+			in:   "W\n123 MAIN ST\nSPRINGFIELD IL 62701",
 			want: []reading{},
 		},
 		{

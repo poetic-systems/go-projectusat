@@ -330,6 +330,13 @@ func TestUSAtParseBareUnitLine(t *testing.T) {
 		{"unnumbered designator, unchanged", "123 MAIN ST\nPH\nSPRINGFIELD, IL 62701", "PH", "", "123", "MAIN", "SPRINGFIELD"},
 		{"no unit line, unchanged", "123 MAIN ST\nSPRINGFIELD, IL 62701", "", "", "123", "MAIN", "SPRINGFIELD"},
 		{"unit on the street line, unchanged", "123 MAIN ST APT 9\nSPRINGFIELD, IL 62701", "APT", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: bare digits", "9\n123 MAIN ST\nSPRINGFIELD, IL 62701", "#", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: letter alone", "C\n123 MAIN ST\nSPRINGFIELD, IL 62701", "#", "C", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: number, hyphen and letter", "4-B\n123 MAIN ST\nSPRINGFIELD, IL 62701", "#", "4-B", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: glued floor", "2FL\n123 MAIN ST\nSPRINGFIELD, IL 62701", "FL", "2", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: glued hash, unchanged", "#9\n123 MAIN ST\nSPRINGFIELD, IL 62701", "#", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: designator, unchanged", "APT 9\n123 MAIN ST\nSPRINGFIELD, IL 62701", "APT", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"line above: direction letter is not a unit", "E\n123 MAIN ST\nSPRINGFIELD, IL 62701", "", "", "123", "MAIN", "SPRINGFIELD"},
 	}
 
 	usat, err := goprojectusat.New(goprojectusat.WithContentNormalization())

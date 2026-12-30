@@ -39,7 +39,9 @@ import (
 // A unit number standing alone on a line between two others — "123 MAIN ST /
 // 9 / SPRINGFIELD IL 62701" — is the unit written without its designator, and
 // is claimed as the same numbered-hash reading "#9" on that line gets; a floor
-// written 2FL there is FL 2. See bareUnit.
+// written 2FL there is FL 2. So is one alone on the first line with two lines
+// below it, the Publication 28 style with the unit on the line above the
+// street. See bareUnit.
 func Claims(tokens []token.Token) []claim.Claim {
 	var claims []claim.Claim
 
@@ -136,10 +138,10 @@ var unitNumberShape = regexp.MustCompile(`^(\d+[A-Z]?|[A-Z]\d+|[A-DF-MO-RT-VX-Z]
 var bareFloorShape = regexp.MustCompile(`^(\d+)(?:ST|ND|RD|TH)?(FL)R?$`)
 
 // bareUnit reports the designator and number in token i when it is a unit
-// standing alone on its line, with a line of the address both above and below
-// it (#308).
+// standing alone on its line, either between two lines of the address or on
+// the first line with two lines below it (#308).
 //
-// That shape is data-entry practice rather than Publication 28 guidance: a
+// Between two lines, the shape is data-entry practice rather than Publication 28 guidance: a
 // form or record with a second address line puts the unit there, as FHIR
 // Address.line[1] does, and the designator is often left off. Publication 28
 // §213.3 puts a unit that does not fit on the street line on the line above
@@ -158,15 +160,20 @@ var bareFloorShape = regexp.MustCompile(`^(\d+)(?:ST|ND|RD|TH)?(FL)R?$`)
 // to settle, so the parser still decides whether the line below is the last
 // line and the line above the street.
 //
-// Sharing its line, the same token is a house number or part of a name, and on
-// the first or last line it has no street line and last line to sit between.
+// The same unit on the first line, with two lines below it — "9 / 123 MAIN ST
+// / SPRINGFIELD IL 62701" — is the Publication 28 style: §213.3 puts a unit
+// that does not fit on the street line on the line above it, and a unit
+// written there with its designator is already read (see addresstypes). Only
+// the missing designator is new here too. A business or building name can sit
+// on that line, but one written as a bare 9, C or 4-B is far rarer than a
+// unit whose designator was dropped, and the reading that leaves the line
+// unaccounted for is still offered.
+//
+// Sharing its line, the same token is a house number or part of a name. On the
+// last line, or on the first line with fewer than two lines below it, it has
+// no street line and last line to sit beside.
 func bareUnit(tokens []token.Token, i int, text string) (designator, number string, ok bool) {
-	if i == 0 || i+1 >= len(tokens) {
-		return "", "", false
-	}
-
-	line := tokens[i].Line
-	if tokens[i-1].Line >= line || tokens[i+1].Line <= line {
+	if !aloneBetweenLines(tokens, i) {
 		return "", "", false
 	}
 
@@ -183,6 +190,33 @@ func bareUnit(tokens []token.Token, i int, text string) (designator, number stri
 	}
 
 	return hashUnit.Short, upper, true
+}
+
+// aloneBetweenLines reports whether token i is alone on its line and that line
+// sits where a unit line can: between two lines of the address, or first with
+// at least two lines below it.
+func aloneBetweenLines(tokens []token.Token, i int) bool {
+	if i+1 >= len(tokens) {
+		return false
+	}
+
+	line := tokens[i].Line
+	if tokens[i+1].Line <= line {
+		return false
+	}
+
+	if i > 0 {
+		return tokens[i-1].Line < line
+	}
+
+	below := tokens[i+1].Line
+	for _, t := range tokens[i+2:] {
+		if t.Line > below {
+			return true
+		}
+	}
+
+	return false
 }
 
 // gluedHyphenClaim is the numbered reading over one token of the shape
