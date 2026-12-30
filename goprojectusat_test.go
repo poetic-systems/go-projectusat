@@ -360,6 +360,71 @@ func TestUSAtParseBareUnitLine(t *testing.T) {
 	}
 }
 
+// TestUSAtParseTrailingBareUnit is go-projectusat#312: a unit-shaped token after
+// the street suffix is the secondary unit written without its designator, unless
+// a vocabulary or the street data says it belongs to the street name.
+func TestUSAtParseTrailingBareUnit(t *testing.T) {
+	cases := []struct {
+		name               string
+		input              string
+		designator, number string
+		pre, street        string
+		suffix, post       string
+	}{
+		{"bare digits", "123 MAIN ST 9, SPRINGFIELD, IL 62701", "#", "9", "", "MAIN", "ST", ""},
+		{"after a comma", "123 MAIN ST, 9, SPRINGFIELD, IL 62701", "#", "9", "", "MAIN", "ST", ""},
+		{"no commas", "123 MAIN ST 9 SPRINGFIELD IL 62701", "#", "9", "", "MAIN", "ST", ""},
+		{"last line on its own line", "123 MAIN ST 9\nSPRINGFIELD, IL 62701", "#", "9", "", "MAIN", "ST", ""},
+		{"no last line", "123 MAIN ST 9", "#", "9", "", "MAIN", "ST", ""},
+		{"lower case, suffix spelled out", "123 Main Street 9a, Springfield, IL 62701", "#", "9A", "", "MAIN", "ST", ""},
+		{"letter alone", "123 MAIN ST C, SPRINGFIELD, IL 62701", "#", "C", "", "MAIN", "ST", ""},
+		{"number, hyphen and letter", "123 MAIN ST 4-B, SPRINGFIELD, IL 62701", "#", "4-B", "", "MAIN", "ST", ""},
+		{"glued floor", "123 MAIN ST 2FL, SPRINGFIELD, IL 62701", "FL", "2", "", "MAIN", "ST", ""},
+		{"predirectional", "123 N MAIN ST 9, SPRINGFIELD, IL 62701", "#", "9", "N", "MAIN", "ST", ""},
+		{"postdirectional", "123 MAIN ST N 9, SPRINGFIELD, IL 62701", "#", "9", "", "MAIN", "ST", "N"},
+		{"street the data does not hold", "123 ZQXVBORK ST 9, SPRINGFIELD, IL 62701", "#", "9", "", "ZQXVBORK", "ST", ""},
+		{"after ROAD, which highways also claims with a number", "123 OAK RD 9, SPRINGFIELD, IL 62701", "#", "9", "", "OAK", "RD", ""},
+		{"direction letter is the postdirectional", "123 MAIN ST E, SPRINGFIELD, IL 62701", "", "", "", "MAIN", "ST", "E"},
+		{"written hash, unchanged", "123 MAIN ST #9, SPRINGFIELD, IL 62701", "#", "9", "", "MAIN", "ST", ""},
+		{"designator, unchanged", "123 MAIN ST APT 9, SPRINGFIELD, IL 62701", "APT", "9", "", "MAIN", "ST", ""},
+		{"county road", "123 COUNTY ROAD 9, SPRINGFIELD, IL 62701", "", "", "", "COUNTY ROAD 9", "", ""},
+		{"highway", "123 HIGHWAY 9, SPRINGFIELD, IL 62701", "", "", "", "HIGHWAY 9", "", ""},
+		{"state route", "123 STATE ROUTE 9, SPRINGFIELD, IL 62701", "", "", "", "STATE ROUTE 9", "", ""},
+		{"old state route", "123 OLD STATE ROUTE 9, SPRINGFIELD, IL 62701", "", "", "", "OLD STATE ROUTE 9", "", ""},
+		{"old highway", "123 OLD HIGHWAY 9, SPRINGFIELD, IL 62701", "", "", "", "OLD HIGHWAY 9", "", ""},
+		{"private road", "123 PRIVATE ROAD 9, SPRINGFIELD, IL 62701", "", "", "", "PRIVATE ROAD 9", "", ""},
+		{"NO is number, not a postdirectional", "123 US HIGHWAY NO 202, PLUCKEMIN, NJ 07978", "", "", "", "US HIGHWAY NO 202", "", ""},
+		{"lettered avenue", "123 AVENUE C, BROOKLYN, NY 11218", "", "", "", "AVENUE C", "", ""},
+		{"lettered avenue with a predirectional", "123 N AVENUE C, SPRINGFIELD, IL 62701", "", "", "N", "AVENUE C", "", ""},
+		{"street the data holds", "123 FIRE LANE 9, LOVELL, ME 04051", "", "", "", "FIRE LANE 9", "", ""},
+		{"street the data holds, no ZIP", "123 FIRE LANE 9, LOVELL, ME", "", "", "", "FIRE LANE 9", "", ""},
+		{"another street the data holds", "123 FOREST ROAD 9, GLIDDEN, WI 54527", "", "", "", "FOREST ROAD 9", "", ""},
+		{"data holds the street with and without the number", "123 RIVER ROAD 1, BANNER ELK, NC 28604", "", "", "", "RIVER ROAD 1", "", ""},
+		{"data holds only the street without the number", "123 RIVER ROAD 9, BANNER ELK, NC 28604", "#", "9", "", "RIVER", "RD", ""},
+		{"written hash on a street the data holds", "123 FIRE LANE #9, LOVELL, ME 04051", "#", "9", "", "FIRE", "LN", ""},
+	}
+
+	usat, err := goprojectusat.New(goprojectusat.WithContentNormalization())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a, err := usat.Parse(c.input)
+			if err != nil {
+				t.Fatalf("Parse(%q) error: %v", c.input, err)
+			}
+
+			got := []string{a.SecondaryDesignator, a.SecondaryNumber, a.PrimaryNumber, a.Predirectional, a.StreetName, a.StreetSuffix, a.Postdirectional}
+			want := []string{c.designator, c.number, "123", c.pre, c.street, c.suffix, c.post}
+			if !slices.Equal(got, want) {
+				t.Errorf("Parse(%q) designator, number, primary, pre, street, suffix, post = %q, want %q", c.input, got, want)
+			}
+		})
+	}
+}
+
 // TestUSAtConcurrentUse shares one USAt across goroutines; run with -race.
 func TestUSAtConcurrentUse(t *testing.T) {
 	u, err := goprojectusat.New(goprojectusat.WithMatchingNormalization())

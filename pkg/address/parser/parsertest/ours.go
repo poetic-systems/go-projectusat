@@ -514,4 +514,22 @@ var OursCases = []Case{
 		Input:  "2FL\n123 MAIN ST\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST FL 2\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "a lone number after the street suffix is an unnamed unit (go-projectusat#312)",
+		Input:  "123 MAIN ST 9, SPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a lone number after the street suffix and a comma is an unnamed unit (go-projectusat#312)",
+		Input:  "123 MAIN ST, 9, SPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a number the street data holds in the street name stays in it (go-projectusat#312)",
+		Input:  "123 FIRE LANE 9, LOVELL, ME 04051",
+		Want:   "123 FIRE LANE 9\nLOVELL ME 04051",
+	},
 }

@@ -2,6 +2,7 @@ package ordinarystreet
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -73,6 +74,10 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 	// the end of the delivery address. See prefixUnitEnd.
 	street := prefixUnitEnd(tokens, claims, unit, end)
 
+	if c, ok := trailingUnit(tokens, claims, street, end); ok {
+		claims = append(slices.Clip(claims), c)
+	}
+
 	placed := placements(tokens, claims, street, end)
 
 	var candidates []*address.CandidateAddress
@@ -102,6 +107,72 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 	}
 
 	return candidates
+}
+
+// trailingUnit returns the claim on the last token of the street line as a unit
+// written without its designator, the 9 of 123 MAIN ST 9 (#312). It is offered
+// only where a house number, a name and a suffix, with or without a
+// postdirectional, already stand ahead of it on the same line.
+//
+// The reading that keeps the token in the street name is still offered, and the
+// parser's street data chooses between them. Three shapes are settled here:
+//
+//   - A token inside a street name some vocabulary claims, as in COUNTY ROAD 9
+//     or OLD HIGHWAY 9, is part of that name. See namedAhead for ROAD 9.
+//   - A name that is only a directional, as in 123 N AVENUE C, is as likely the
+//     predirectional of a street named AVENUE C, so no unit is offered.
+//   - NO ahead of the token is "number" and not the Spanish directional: the 202
+//     of US HIGHWAY NO 202 is the route.
+func trailingUnit(tokens []token.Token, claims []claim.Claim, start, end int) (claim.Claim, bool) {
+	last := end - 1
+	if last <= start || tokens[last].Line != tokens[start].Line || namedAhead(tokens, claims, last) {
+		return claim.Claim{}, false
+	}
+	if !houseNumber.MatchString(tokens[start].Text) || normalizeWord(tokens[last-1].Text) == "NO" {
+		return claim.Claim{}, false
+	}
+
+	for _, t := range tails(claims, start, last) {
+		if t.misplaced || !hasPart(t.claims, claim.PartStreetSuffix) || slices.ContainsFunc(t.claims, isUnitClaim) {
+			continue
+		}
+		if len(heads(tokens, claims, start, t.nameEnd)) > 0 && !isPredirectional(claims, start+1, t.nameEnd) {
+			return secondaryunit.TrailingClaim(tokens, last)
+		}
+	}
+
+	return claim.Claim{}, false
+}
+
+// numberedRoads are the words that, ahead of ROAD and a number, name a road
+// system whose roads are numbered, and that highways does not claim: PRIVATE
+// ROAD 2310, and COUNTRY ROAD 43 as COUNTY ROAD is often miswritten.
+var numberedRoads = map[string]bool{"COUNTRY": true, "FARM": true, "FOREST": true, "PRIVATE": true}
+
+// namedAhead is insideClaim for the last token of a street line, except that
+// ROAD 9 alone does not count unless one of numberedRoads is ahead of it.
+// highways claims it wherever ROAD meets a number, and with a name ahead of it
+// ROAD is among the commonest of suffixes: 123 OAK ROAD 9 is a question for the
+// street data as much as 123 OAK LANE 9 is.
+func namedAhead(tokens []token.Token, claims []claim.Claim, last int) bool {
+	road := normalizeWord(tokens[last-1].Text)
+	open := last > 1 && (road == "ROAD" || road == "RD") && !numberedRoads[normalizeWord(tokens[last-2].Text)]
+
+	return slices.ContainsFunc(claims, func(c claim.Claim) bool {
+		return !(open && c.Start() == last-1) && insideClaim([]claim.Claim{c}, last)
+	})
+}
+
+// isPredirectional reports whether the tokens from start to end are exactly one
+// predirectional claim.
+func isPredirectional(claims []claim.Claim, start, end int) bool {
+	for _, pre := range startingAt(claims, claim.PartPredirectional, start)[1:] {
+		if pre.End() == end {
+			return true
+		}
+	}
+
+	return false
 }
 
 // aboveLineClaim returns the claim this package accepts from the line

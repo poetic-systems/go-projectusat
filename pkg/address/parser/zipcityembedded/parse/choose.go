@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -144,6 +145,21 @@ func (p *Parser) choose(r reference, candidates []*address.CandidateAddress) *ad
 		scored[i].score = score(scored[i].candidate.Confidence, scored[i].answers.gated(cityConfirmed, streetConfirmed))
 	}
 
+	// A bare token after the suffix is a unit unless the data holds the street
+	// that keeps it (go-projectusat#312). 123 MAIN ST 9 and a street named FIRE
+	// LANE 9 have the same shape, and the shorter street is often real too, so
+	// the unit reading steps down whenever the longer street is held at least as
+	// well as its own.
+	for i, split := range scored {
+		if slices.ContainsFunc(scored, func(whole ranked) bool {
+			return keepsBareUnit(whole.candidate, split.candidate) &&
+				held(whole.answers.street) > 0 &&
+				held(whole.answers.street) >= held(split.answers.street)
+		}) {
+			scored[i].score--
+		}
+	}
+
 	sort.SliceStable(scored, func(i, j int) bool {
 		if scored[i].score != scored[j].score {
 			return scored[i].score > scored[j].score
@@ -210,6 +226,41 @@ func (p *Parser) choose(r reference, candidates []*address.CandidateAddress) *ad
 	})
 
 	return scored[0].candidate
+}
+
+// held orders the street answers by how much of the data holds the street: both
+// filters, one of them, or neither.
+func held(ans agreement) int {
+	switch ans {
+	case agrees:
+		return 2
+	case missingInZip, missingInCity:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// keepsBareUnit reports whether whole reads as part of its street name the token
+// split reads as a unit written without its designator. That unit is the one
+// single token # claim held at Likely: a written #9 is Exact.
+func keepsBareUnit(whole, split *address.CandidateAddress) bool {
+	for _, unit := range split.Claims {
+		if unit.Confidence != claim.ConfidenceLikely || unit.Length() != 1 || split.Address.SecondaryDesignator != "#" {
+			continue
+		}
+		if !slices.ContainsFunc(unit.Parts, func(p claim.ClaimPart) bool { return p.Part == claim.PartSecondaryNumber }) {
+			continue
+		}
+		for _, c := range whole.Claims {
+			for _, p := range c.Parts {
+				if p.Part == claim.PartStreetName && p.Start < unit.Start() && p.End() >= unit.End() {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // unitSplitOff reports whether split is the same street as whole with the

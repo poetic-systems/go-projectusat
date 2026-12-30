@@ -177,6 +177,31 @@ func bareUnit(tokens []token.Token, i int, text string) (designator, number stri
 		return "", "", false
 	}
 
+	return bareUnitParts(text)
+}
+
+// TrailingClaim returns the claim on token i as a unit written without its
+// designator at the end of a street line, the 9 of "123 MAIN ST 9" (#312). It
+// takes the shapes bareUnit takes, at the same ConfidenceLikely.
+//
+// Claims does not offer it, because the token alone does not say it: the same 9
+// ends COUNTY ROAD 9. Only an address type that has found the street ahead of
+// the token can ask, and the reading that keeps the token in the street name has
+// to be offered beside it.
+func TrailingClaim(tokens []token.Token, i int) (claim.Claim, bool) {
+	designator, number, ok := bareUnitParts(textutil.StripPunctuation(tokens[i].Text, textutil.StripOptions{
+		KeepHyphen: true,
+	}))
+	if !ok {
+		return claim.Claim{}, false
+	}
+
+	return gluedClaim(i, designator, number, claim.ConfidenceLikely), true
+}
+
+// bareUnitParts reports the designator and number text gives when it has the
+// shape of a unit written without a designator, wherever it stands.
+func bareUnitParts(text string) (designator, number string, ok bool) {
 	upper := strings.ToUpper(text)
 	if m := bareFloorShape.FindStringSubmatch(upper); m != nil {
 		info, err := Info(m[2])

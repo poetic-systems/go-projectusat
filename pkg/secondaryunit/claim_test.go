@@ -434,3 +434,37 @@ func TestGluedHyphenNeedsANumberedDesignator(t *testing.T) {
 		})
 	}
 }
+
+// TestTrailingClaim is go-projectusat#312: the caller vouches for the street
+// ahead of the token, so only the token's shape is judged here.
+func TestTrailingClaim(t *testing.T) {
+	cases := []struct {
+		text, designator, number string
+	}{
+		{"9", "#", "9"},
+		{"9a", "#", "9A"},
+		{"C", "#", "C"},
+		{"4-B", "#", "4-B"},
+		{"2FL", "FL", "2"},
+		{"E", "", ""},
+		{"61-20", "", ""},
+		{"3RD", "", ""},
+		{"WEST", "", ""},
+	}
+
+	for _, c := range cases {
+		t.Run(c.text, func(t *testing.T) {
+			got, ok := secondaryunit.TrailingClaim(token.Tokenize("123 MAIN ST "+c.text), 3)
+			if ok != (c.designator != "") {
+				t.Fatalf("TrailingClaim(%q) ok = %v", c.text, ok)
+			}
+			if !ok {
+				return
+			}
+			if got.Confidence != claim.ConfidenceLikely || got.Start() != 3 || got.End() != 4 ||
+				got.Parts[0].Value != c.designator || got.Parts[1].Value != c.number {
+				t.Errorf("TrailingClaim(%q) = %+v, want %s %s at Likely on token 3", c.text, got, c.designator, c.number)
+			}
+		})
+	}
+}
