@@ -151,9 +151,9 @@ var numberedRoads = map[string]bool{"COUNTRY": true, "FARM": true, "FOREST": tru
 
 // namedAhead is insideClaim for the last token of a street line, except that
 // ROAD 9 alone does not count unless one of numberedRoads is ahead of it.
-// highways claims it wherever ROAD meets a number, and with a name ahead of it
-// ROAD is among the commonest of suffixes: 123 OAK ROAD 9 is a question for the
-// street data as much as 123 OAK LANE 9 is.
+// highways claims it wherever ROAD meets a number. After a name, ROAD is one of
+// the most common suffixes, so 123 OAK ROAD 9 is a question for the street data,
+// as 123 OAK LANE 9 is.
 func namedAhead(tokens []token.Token, claims []claim.Claim, last int) bool {
 	road := normalizeWord(tokens[last-1].Text)
 	open := last > 1 && (road == "ROAD" || road == "RD") && !numberedRoads[normalizeWord(tokens[last-2].Text)]

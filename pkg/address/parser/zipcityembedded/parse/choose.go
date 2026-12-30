@@ -241,9 +241,10 @@ func held(ans agreement) int {
 	}
 }
 
-// keepsBareUnit reports whether whole reads as part of its street name the token
-// split reads as a unit written without its designator. That unit is the one
-// single token # claim held at Likely: a written #9 is Exact.
+// keepsBareUnit reports whether the street name of whole swallows a unit that
+// split reads as the secondary unit. The unit is a single token written without
+// a designator (123 MAIN ST 9), so it carries the # designator at Likely
+// confidence; a unit written #9 would be Exact.
 func keepsBareUnit(whole, split *address.CandidateAddress) bool {
 	for _, unit := range split.Claims {
 		if unit.Confidence != claim.ConfidenceLikely || unit.Length() != 1 || split.Address.SecondaryDesignator != "#" {
