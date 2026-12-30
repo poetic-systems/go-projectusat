@@ -164,6 +164,55 @@ func TestClaims(t *testing.T) {
 				{"BSMT", claim.PartSecondaryDesignator, claim.ConfidenceExact, "BSMT"},
 			},
 		},
+		{
+			// #308: a unit number alone on a line between two others is a
+			// unit written without its designator. Only its shape says so.
+			name: "bare unit number alone on a middle line",
+			in:   "123 MAIN ST\n9\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"9", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"9", claim.PartSecondaryNumber, claim.ConfidenceLikely, "9"},
+			},
+		},
+		{
+			name: "bare unit number and letter alone on a middle line",
+			in:   "123 MAIN ST\n9a\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"9a", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"9a", claim.PartSecondaryNumber, claim.ConfidenceLikely, "9A"},
+			},
+		},
+		{
+			name: "bare letter and unit number alone on a middle line",
+			in:   "123 MAIN ST\nA9\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"A9", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"A9", claim.PartSecondaryNumber, claim.ConfidenceLikely, "A9"},
+			},
+		},
+		{
+			// Sharing the line makes it a house number or part of a name.
+			name: "bare number sharing its line is not claimed",
+			in:   "123 MAIN ST\n9 ELM\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
+		{
+			// With no line on both sides it is not between the street line
+			// and the last line.
+			name: "bare number alone on the first line is not claimed",
+			in:   "9\n123 MAIN ST\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
+		{
+			name: "bare number alone on the last line is not claimed",
+			in:   "123 MAIN ST\nSPRINGFIELD IL\n62701",
+			want: []reading{},
+		},
+		{
+			name: "word alone on a middle line is not claimed",
+			in:   "123 MAIN ST\nWEST\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
 	}
 
 	for _, tc := range cases {

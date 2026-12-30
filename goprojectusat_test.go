@@ -303,6 +303,50 @@ func TestUSAtNormalizeGluedPunctuationDesignator(t *testing.T) {
 	}
 }
 
+// TestUSAtParseBareUnitLine is go-projectusat#308: a line holding only a
+// unit-shaped token, between the street line and the last line, is the
+// secondary unit written without its designator, and reads the way #9 on that
+// line already does. The designator and APT rows pin the readings that worked
+// before the fix, and the last rows pin readings the fix must leave alone.
+func TestUSAtParseBareUnitLine(t *testing.T) {
+	cases := []struct {
+		name                  string
+		input                 string
+		designator, number    string
+		primary, street, city string
+	}{
+		{"bare digits", "123 MAIN ST\n9\nSPRINGFIELD, IL 62701", "#", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"digits then letter", "123 MAIN ST\n9A\nSPRINGFIELD, IL 62701", "#", "9A", "123", "MAIN", "SPRINGFIELD"},
+		{"letter then digits", "123 MAIN ST\nA9\nSPRINGFIELD, IL 62701", "#", "A9", "123", "MAIN", "SPRINGFIELD"},
+		{"lower case unit", "123 Main St\n9a\nSpringfield, IL 62701", "#", "9A", "123", "MAIN", "SPRINGFIELD"},
+		{"glued hash, unchanged", "123 MAIN ST\n#9\nSPRINGFIELD, IL 62701", "#", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"designator, unchanged", "123 MAIN ST\nAPT 9\nSPRINGFIELD, IL 62701", "APT", "9", "123", "MAIN", "SPRINGFIELD"},
+		{"unnumbered designator, unchanged", "123 MAIN ST\nPH\nSPRINGFIELD, IL 62701", "PH", "", "123", "MAIN", "SPRINGFIELD"},
+		{"no unit line, unchanged", "123 MAIN ST\nSPRINGFIELD, IL 62701", "", "", "123", "MAIN", "SPRINGFIELD"},
+		{"unit on the street line, unchanged", "123 MAIN ST APT 9\nSPRINGFIELD, IL 62701", "APT", "9", "123", "MAIN", "SPRINGFIELD"},
+	}
+
+	usat, err := goprojectusat.New(goprojectusat.WithContentNormalization())
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a, err := usat.Parse(c.input)
+			if err != nil {
+				t.Fatalf("Parse(%q) error: %v", c.input, err)
+			}
+
+			got := []string{a.SecondaryDesignator, a.SecondaryNumber, a.PrimaryNumber, a.StreetName, a.City}
+			want := []string{c.designator, c.number, c.primary, c.street, c.city}
+			if !slices.Equal(got, want) {
+				t.Errorf("Parse(%q) designator, number, primary, street, city = %q, want %q", c.input, got, want)
+			}
+		})
+	}
+}
+
 // TestUSAtConcurrentUse shares one USAt across goroutines; run with -race.
 func TestUSAtConcurrentUse(t *testing.T) {
 	u, err := goprojectusat.New(goprojectusat.WithMatchingNormalization())
