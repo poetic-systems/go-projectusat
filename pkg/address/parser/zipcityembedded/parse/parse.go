@@ -15,6 +15,7 @@ package parse
 import (
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/poetic-systems/go-projectusat/pkg/address"
 	"github.com/poetic-systems/go-projectusat/pkg/address/parser/claim"
@@ -136,7 +137,9 @@ func (p *Parser) Parse(source string) (*address.Address, error) {
 // spellOutCity spells out an abbreviated city the ZIP Code has never been seen
 // with (NY, BK, BX, BKLYN) as the city zipcity reads it as (a known abbreviation or an
 // initialism) that is also known for the code. A city zipcity knows for the
-// code is left as written, and so is one with no such reading. See #301.
+// code is left as written, and so is one that only loosely reads as one of the
+// code's cities (HUNTINGTON WD). Any other city contradicts the code, and
+// zipCityFor decides whether the code's own city replaces it. See #301.
 func (p *Parser) spellOutCity(a *address.Address) {
 	zip := zip5.FindStringSubmatch(a.Postal)
 	if zip == nil || a.City == "" || placeholder(a) {
@@ -151,15 +154,63 @@ func (p *Parser) spellOutCity(a *address.Address) {
 			known[city] = true
 		}
 	}
-	var names []string
+	abbreviated := false
 	for _, c := range p.zipcity.CitiesMatching(a.Region, a.City) {
-		if known[c.City] && (c.Rule.String() == "known" || c.Rule.String() == "initialism") {
-			names = append(names, c.City)
+		if !known[c.City] {
+			continue
+		}
+		if c.Rule.String() == "known" || c.Rule.String() == "initialism" {
+			a.City = c.City
+			return
+		}
+		abbreviated = true
+	}
+	if abbreviated {
+		return
+	}
+	if city := p.zipCityFor(a, known); city != "" {
+		a.City = city
+	}
+}
+
+// zipCityFor is the city among those known for the ZIP Code that should
+// replace a stated city the code contradicts, or "" to leave it as written.
+// The street has to back the ZIP Code: a street found only in the stated city,
+// or in neither, corrects nothing. Of the known cities that hold the street,
+// it is the one with the fewest ZIP Codes (ELMHURST over NEW YORK); a tie
+// leaves no single answer. See #301.
+func (p *Parser) zipCityFor(a *address.Address, known map[string]bool) string {
+	r := reference{}
+	if street, _ := p.streetAgreement(r, a); street != agrees && street != missingInCity {
+		return ""
+	}
+	zips := map[string][]string{}
+	for city := range known {
+		in := *a
+		in.City = city
+		if street, _ := p.streetAgreement(r, &in); street == agrees {
+			zips[city] = slices.Collect(p.zipcity.ZipsKnownFor(a.Region, city))
 		}
 	}
-	if len(names) > 0 {
-		a.City = names[0]
+	for city := range zips {
+		if smallest(city, zips) {
+			return city
+		}
 	}
+	return ""
+}
+
+// smallest reports whether every other city has more ZIP Codes than this one.
+func smallest(city string, zips map[string][]string) bool {
+	for other, codes := range zips {
+		if other == city {
+			continue
+		}
+		if len(codes) <= len(zips[city]) {
+			return false
+		}
+	}
+	return true
 }
 
 // readLine is read with the two layers that rewrite a chosen reading rather
