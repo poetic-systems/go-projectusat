@@ -466,4 +466,34 @@ var OursCases = []Case{
 		Input:  "23 VIADUCT ST SUSQUEHANNA PA 18847",
 		Want:   "23 VIADUCT ST\nSUSQUEHANNA PA 18847",
 	},
+	{
+		Source: "ours",
+		Note:   "a lone letter on its own line under the street is an unnamed unit (go-projectusat#308)",
+		Input:  "123 MAIN ST\nC\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # C\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a lone number on its own line under the street is an unnamed unit (go-projectusat#308)",
+		Input:  "123 MAIN ST\n9\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a hyphenated unit on its own line under the street keeps its hyphen (go-projectusat#308)",
+		Input:  "123 MAIN ST\n4-B\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 4-B\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a hyphenated unit on its own line under the street keeps its hyphen (go-projectusat#308)",
+		Input:  "123 MAIN ST\nB-4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # B-4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a glued floor on its own line under the street is FL n (go-projectusat#308)",
+		Input:  "123 MAIN ST\n2FL\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST FL 2\nSPRINGFIELD IL 62701",
+	},
 }

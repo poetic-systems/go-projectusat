@@ -213,6 +213,76 @@ func TestClaims(t *testing.T) {
 			in:   "123 MAIN ST\nWEST\nSPRINGFIELD IL 62701",
 			want: []reading{},
 		},
+		{
+			// #308: a lone letter is the commonest unit after digits.
+			name: "bare letter alone on a middle line",
+			in:   "123 MAIN ST\nc\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"c", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"c", claim.PartSecondaryNumber, claim.ConfidenceLikely, "C"},
+			},
+		},
+		{
+			// Claimed, ordinarystreet would read it as the postdirectional.
+			name: "bare direction letter alone on a middle line is not claimed",
+			in:   "123 MAIN ST\nE\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
+		{
+			name: "bare number, hyphen and letter alone on a middle line",
+			in:   "123 MAIN ST\n4-b\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"4-b", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"4-b", claim.PartSecondaryNumber, claim.ConfidenceLikely, "4-B"},
+			},
+		},
+		{
+			name: "bare letter, hyphen and number alone on a middle line",
+			in:   "123 MAIN ST\nB-4\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"B-4", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "#"},
+				{"B-4", claim.PartSecondaryNumber, claim.ConfidenceLikely, "B-4"},
+			},
+		},
+		{
+			// Digits on both sides of the hyphen are a range or a Queens
+			// house number, not a unit.
+			name: "bare hyphenated digits alone on a middle line are not claimed",
+			in:   "123 MAIN ST\n61-20\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
+		{
+			// A floor written glued names its designator: 2FL is FL 2.
+			name: "bare glued floor alone on a middle line",
+			in:   "123 MAIN ST\n2fl\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"2fl", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "FL"},
+				{"2fl", claim.PartSecondaryNumber, claim.ConfidenceLikely, "2"},
+			},
+		},
+		{
+			name: "bare glued floor with FLR and a period", // the period is not part of the token
+			in:   "123 MAIN ST\n3FLR.\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"3FLR", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "FL"},
+				{"3FLR", claim.PartSecondaryNumber, claim.ConfidenceLikely, "3"},
+			},
+		},
+		{
+			name: "bare glued ordinal floor",
+			in:   "123 MAIN ST\n2NDFL\nSPRINGFIELD IL 62701",
+			want: []reading{
+				{"2NDFL", claim.PartSecondaryDesignator, claim.ConfidenceLikely, "FL"},
+				{"2NDFL", claim.PartSecondaryNumber, claim.ConfidenceLikely, "2"},
+			},
+		},
+		{
+			// An ordinal alone may be a floor, but nothing on the line says
+			// so.
+			name: "bare ordinal alone on a middle line is not claimed",
+			in:   "123 MAIN ST\n3RD\nSPRINGFIELD IL 62701",
+			want: []reading{},
+		},
 	}
 
 	for _, tc := range cases {

@@ -38,8 +38,8 @@ import (
 //
 // A unit number standing alone on a line between two others — "123 MAIN ST /
 // 9 / SPRINGFIELD IL 62701" — is the unit written without its designator, and
-// is claimed as the same numbered-hash reading "#9" on that line gets. See
-// bareUnitNumber.
+// is claimed as the same numbered-hash reading "#9" on that line gets; a floor
+// written 2FL there is FL 2. See bareUnit.
 func Claims(tokens []token.Token) []claim.Claim {
 	var claims []claim.Claim
 
@@ -56,8 +56,8 @@ func Claims(tokens []token.Token) []claim.Claim {
 				claims = append(claims, gluedClaim(i, hashUnit.Short, number, claim.ConfidenceExact))
 			} else if c, ok := gluedHyphenClaim(i, clean); ok {
 				claims = append(claims, c)
-			} else if number, ok := bareUnitNumber(tokens, i, clean); ok {
-				claims = append(claims, gluedClaim(i, hashUnit.Short, number, claim.ConfidenceLikely))
+			} else if designator, number, ok := bareUnit(tokens, i, clean); ok {
+				claims = append(claims, gluedClaim(i, designator, number, claim.ConfidenceLikely))
 			}
 			continue
 		}
@@ -117,45 +117,72 @@ func gluedHashNumber(text string) (string, bool) {
 }
 
 // unitNumberShape is a unit number as it is written with no designator ahead
-// of it: digits, digits then a letter, or a letter then digits — 9, 9A, A9.
-// It is deliberately narrower than looksLikeUnitNumber, which only rates a
-// number a designator has already introduced. Here the shape is the only
-// evidence there is, so a word, a fraction or a hyphenated range is left alone.
-var unitNumberShape = regexp.MustCompile(`^(\d+[A-Z]?|[A-Z]\d+)$`)
+// of it: digits, digits then a letter, a letter then digits, a letter alone,
+// or digits and a letter joined by a hyphen — 9, 9A, A9, C, 9-A, A-9. It is
+// deliberately narrower than looksLikeUnitNumber, which only rates a number a
+// designator has already introduced. Here the shape is the only evidence there
+// is, so a word, a fraction or a range of digits like 61-20 is left alone.
+//
+// A letter alone is any letter but N, S, E and W. Claimed as a unit, a lone
+// direction letter lets the street line reach over its line, and ordinarystreet
+// then reads it as the postdirectional: "123 MAIN ST / E" becomes 123 MAIN ST
+// E, a real looking street that is not the one written. Unclaimed it stays the
+// misreading it was before, which at least does not look right.
+var unitNumberShape = regexp.MustCompile(`^(\d+[A-Z]?|[A-Z]\d+|[A-DF-MO-RT-VX-Z]|\d+-[A-Z]|[A-Z]-\d+)$`)
 
-// bareUnitNumber reports the unit number in token i when it is a unit number
+// bareFloorShape is a floor written as one token with no space: digits, an
+// optional ordinal suffix, then FL or FLR — 2FL, 3FLR, 2NDFL. The designator
+// is FL and the digits are its number, so 2FL is FL 2.
+var bareFloorShape = regexp.MustCompile(`^(\d+)(?:ST|ND|RD|TH)?(FL)R?$`)
+
+// bareUnit reports the designator and number in token i when it is a unit
 // standing alone on its line, with a line of the address both above and below
 // it (#308).
 //
-// That is where Pub 28 §213.3 says a secondary unit goes when it does not fit
-// on the street line: on the line below it, ahead of the last line. Written
-// there with a designator — "#9", "APT 9" — it is already read as the unit, and
-// the designator is the one piece the writer left off. The reading is
-// ConfidenceLikely: the token is contested, because a house number or a street
-// name can take the same digits, and a reading rated Weak would cap every
-// candidate that accepts it below the one that swallows "9" into the street
-// name. Which line it is in the address is not this package's to settle, so
-// the parser still decides whether the line below is the last line and the
-// line above the street.
+// That shape is data-entry practice rather than Publication 28 guidance: a
+// form or record with a second address line puts the unit there, as FHIR
+// Address.line[1] does, and the designator is often left off. Publication 28
+// §213.3 puts a unit that does not fit on the street line on the line above
+// it, not below (see addresstypes). Written below the street with a designator
+// — "#9", "APT 9" — it is already read as the unit, so only the missing
+// designator is new here.
+//
+// A unit number is the numbered-hash reading "#9" gets: Project US@ writes #
+// when the correct designation is not known. A floor, 2FL, names its
+// designator, and is read as FL with its number.
+//
+// The reading is ConfidenceLikely: the token is contested, because a house
+// number or a street name can take the same digits, and a reading rated Weak
+// would cap every candidate that accepts it below the one that swallows "9"
+// into the street name. Which line it is in the address is not this package's
+// to settle, so the parser still decides whether the line below is the last
+// line and the line above the street.
 //
 // Sharing its line, the same token is a house number or part of a name, and on
 // the first or last line it has no street line and last line to sit between.
-func bareUnitNumber(tokens []token.Token, i int, text string) (string, bool) {
+func bareUnit(tokens []token.Token, i int, text string) (designator, number string, ok bool) {
 	if i == 0 || i+1 >= len(tokens) {
-		return "", false
+		return "", "", false
 	}
 
 	line := tokens[i].Line
 	if tokens[i-1].Line >= line || tokens[i+1].Line <= line {
-		return "", false
+		return "", "", false
 	}
 
-	number := strings.ToUpper(text)
-	if !unitNumberShape.MatchString(number) {
-		return "", false
+	upper := strings.ToUpper(text)
+	if m := bareFloorShape.FindStringSubmatch(upper); m != nil {
+		info, err := Info(m[2])
+		if err == nil {
+			return info.Short, m[1], true
+		}
 	}
 
-	return number, true
+	if !unitNumberShape.MatchString(upper) {
+		return "", "", false
+	}
+
+	return hashUnit.Short, upper, true
 }
 
 // gluedHyphenClaim is the numbered reading over one token of the shape
