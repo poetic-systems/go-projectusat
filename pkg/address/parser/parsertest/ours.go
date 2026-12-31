@@ -546,14 +546,56 @@ var OursCases = []Case{
 	},
 	{
 		Source: "ours",
-		Note:   "a lone direction letter below the street line is left over, not the street (go-projectusat#310)",
+		Note:   "a lone direction letter below the street line is a unit, not the street or its postdirectional (go-projectusat#310)",
 		Input:  "123 MAIN ST\nN\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST\nSPRINGFIELD IL 62701",
+		Want:   "123 MAIN ST # N\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
 		Note:   "a floor written number first on its own line below the street is FL n (go-projectusat#310)",
 		Input:  "123 MAIN ST\n2 FL\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST FL 2\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a number and letter on their own line below the street are a unit, not a second street (go-projectusat#310)",
+		Input:  "123 MAIN ST\n12 D\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 12 D\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a short line below the street with a unit-like word is a unit (go-projectusat#310)",
+		Input:  "123 MAIN ST\nW GATE\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # W GATE\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a designator written after a word on its own line below the street is that unit (go-projectusat#310)",
+		Input:  "123 MAIN ST\nWEST BLDG\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG WEST\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a bare ordinal below the street line is a unit (go-projectusat#310)",
+		Input:  "123 MAIN ST\n3RD\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 3RD\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a digit-letter-digit token below the street line is a unit (go-projectusat#310)",
+		Input:  "123 MAIN ST\n9A9\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # 9A9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a letter-digit-letter token below the street line is a unit (go-projectusat#310)",
+		Input:  "123 MAIN ST\nA9A\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST # A9A\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a business name that opens on a number keeps the short street line below it (go-projectusat#310)",
+		Input:  "7 ELEVEN\n9 ELM\nSPRINGFIELD, IL 62701",
+		Want:   "7 ELEVEN\n9 ELM\nSPRINGFIELD IL 62701",
 	},
 }

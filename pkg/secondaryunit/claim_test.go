@@ -506,3 +506,54 @@ func TestNumberFirstUnit(t *testing.T) {
 		})
 	}
 }
+
+// A line that might be a unit is claimed whole when an address type asks for it
+// (#310): the designator, or #, and the other words as its number.
+func TestLineClaim(t *testing.T) {
+	cases := []struct {
+		in         string
+		designator string
+		number     string
+	}{
+		{"12 D", "#", "12 D"},
+		{"2 STE", "STE", "2"},
+		{"C BLDG", "BLDG", "C"},
+		{"WEST BLDG", "BLDG", "WEST"},
+		{"BLDG C 2", "BLDG", "C 2"},
+		{"W GATE", "#", "W GATE"},
+		{"3RD", "#", "3RD"},
+		{"9A9", "#", "9A9"},
+		{"A9A", "#", "A9A"},
+		{"E", "#", "E"},
+		{"WEST DOOR", "", ""}, // eight characters
+		{"PVT", "", ""},       // nothing like a unit number
+		{"STE", "", ""},       // no number
+		{"1 A B", "", ""},     // three words
+		{"STE 2 FL", "", ""},  // two designators
+		{"A STE 2", "", ""},   // designator in the middle
+		{"12\nD", "", ""},     // two lines
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			tokens := token.Tokenize(tc.in)
+
+			var designator, number string
+			c, ok := secondaryunit.LineClaim(tokens, 0, len(tokens))
+			for _, p := range c.Parts {
+				switch p.Part {
+				case claim.PartSecondaryDesignator:
+					designator = p.Value
+				case claim.PartSecondaryNumber:
+					number = p.Value
+				}
+			}
+			if ok != (tc.number != "") || designator != tc.designator || number != tc.number {
+				t.Errorf("LineClaim(%q) = %q %q %v, want %q %q", tc.in, designator, number, ok, tc.designator, tc.number)
+			}
+			if ok && c.Length() != len(tokens) {
+				t.Errorf("LineClaim(%q) covers %d tokens, want %d", tc.in, c.Length(), len(tokens))
+			}
+		})
+	}
+}

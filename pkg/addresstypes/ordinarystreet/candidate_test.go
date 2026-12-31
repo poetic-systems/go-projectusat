@@ -788,3 +788,43 @@ func TestAStrayLineBelowTheStreetLineIsOfferedAsLeftover(t *testing.T) {
 		t.Error("the reading that takes PVT as the street is no longer offered")
 	}
 }
+
+// A line below the street line that might be a unit is offered as one beside
+// its reading as a street (#310), and is never the street's postdirectional.
+func TestALineBelowTheStreetLineIsOfferedAsAUnit(t *testing.T) {
+	cases := []struct {
+		in     string
+		street string
+		unit   string
+		want   bool
+	}{
+		{"123 MAIN ST\n12 D\nSPRINGFIELD, IL 62701", "D", "12 D", true},
+		{"123 MAIN ST\nW GATE\nSPRINGFIELD, IL 62701", "GATE", "W GATE", true},
+		{"123 MAIN ST\nE\nSPRINGFIELD, IL 62701", "E", "E", true},
+		{"7 ELEVEN\n9 ELM\nSPRINGFIELD, IL 62701", "ELM", "9 ELM", false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			tokens := token.Tokenize(tc.in)
+			claims := vocabulary(tokens)
+
+			var unit, street bool
+			for _, line := range lastline.LineClaims(tokens, claims) {
+				for _, c := range ordinarystreet.Candidates(tokens, claims, line) {
+					unit = unit || c.Address.SecondaryDesignator == "#" && c.Address.SecondaryNumber == tc.unit
+					street = street || c.Address.StreetName == tc.street
+					if c.Address.StreetName == "MAIN" && c.Address.Postdirectional != "" {
+						t.Errorf("%s below the street is read as its postdirectional", c.Address.Postdirectional)
+					}
+				}
+			}
+			if unit != tc.want {
+				t.Errorf("offers the unit %q = %v, want %v", tc.unit, unit, tc.want)
+			}
+			if !street {
+				t.Errorf("the reading that takes %s as the street is no longer offered", tc.street)
+			}
+		})
+	}
+}

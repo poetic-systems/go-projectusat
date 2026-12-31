@@ -130,8 +130,8 @@ func gluedHashNumber(text string) (string, bool) {
 // A letter alone is any letter but N, S, E and W. Claimed as a unit, a lone
 // direction letter lets the street line reach over its line, and ordinarystreet
 // then reads it as the postdirectional: "123 MAIN ST / E" becomes 123 MAIN ST
-// E, a real looking street that is not the one written. Unclaimed it stays the
-// misreading it was before, which at least does not look right.
+// E, a real looking street that is not the one written. LineClaim takes it, where
+// the street line is already closed.
 var unitNumberShape = regexp.MustCompile(`^(\d+[A-Z]?|[A-Z]\d+|[A-DF-MO-RT-VX-Z]|\d+-[A-Z]|[A-Z]-\d+)$`)
 
 // bareFloorShape is a floor written as one token with no space: digits, an
@@ -199,6 +199,64 @@ func TrailingClaim(tokens []token.Token, i int) (claim.Claim, bool) {
 	}
 
 	return gluedClaim(i, designator, number, claim.ConfidenceLikely), true
+}
+
+// maxUnitLineChars is the most characters the words of a unit line other than
+// its designator may total. It is a judgment (#310), not a rule of the standard.
+const maxUnitLineChars = 5
+
+// LineClaim returns the claim on the line from start to end as a unit, when it
+// might be one: 12 D, W GATE, 3RD, 9A9, E, WEST BLDG (#310). It has at most one
+// numbered designator, opening or closing the line, and one or two other words
+// of at most maxUnitLineChars together, which are the number. Without a
+// designator one of those words has to look like a unit number, so PVT is not
+// claimed, and the designator is #, as in bareUnit.
+//
+// Claims does not offer it, because the line alone does not say it: C MART above
+// a street is a business. Only an address type that has found the street line
+// above can ask, and the reading of the line as a street has to be offered
+// beside it.
+func LineClaim(tokens []token.Token, start, end int) (claim.Claim, bool) {
+	if end <= start || end-start > 3 || tokens[start].Line != tokens[end-1].Line {
+		return claim.Claim{}, false
+	}
+
+	designator := claim.ClaimPart{Start: start, Length: end - start, Part: claim.PartSecondaryDesignator, Value: hashUnit.Short}
+	number := claim.ClaimPart{Start: start, Length: end - start, Part: claim.PartSecondaryNumber}
+
+	var words []string
+	var named, numbered bool
+	chars := 0
+	for i := start; i < end; i++ {
+		word := strings.ToUpper(textutil.StripPunctuation(tokens[i].Text, textutil.StripOptions{KeepHyphen: true}))
+
+		if info, err := Info(word); err == nil {
+			if named || !info.Numbered || (i != start && i != end-1) {
+				return claim.Claim{}, false
+			}
+			named = true
+			designator.Start, designator.Length, designator.Value = i, 1, info.Short
+			number.Length--
+			if i == start {
+				number.Start++
+			}
+
+			continue
+		}
+
+		words = append(words, word)
+		chars += utf8.RuneCountInString(word)
+		numbered = numbered || looksLikeUnitNumber(word)
+	}
+	if len(words) == 0 || len(words) > 2 || chars > maxUnitLineChars || !(named || numbered) {
+		return claim.Claim{}, false
+	}
+	number.Value = strings.Join(words, " ")
+
+	return claim.Claim{
+		Confidence: claim.ConfidenceLikely,
+		Parts:      []claim.ClaimPart{designator, number},
+	}, true
 }
 
 // bareUnitParts reports the designator and number text gives when it has the

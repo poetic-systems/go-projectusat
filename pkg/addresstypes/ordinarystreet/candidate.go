@@ -63,8 +63,8 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 
 	candidates := streetCandidates(tokens, claims, line, start, end)
 
-	// A line with no house number under one that reads as a street line is
-	// offered as leftover too. See strayLineAbove.
+	// A line that might not be a street, under one that reads as a street line,
+	// is offered as a unit or as leftover too. See strayLineAbove.
 	if above, ok := strayLineAbove(tokens, claims, start, end); ok {
 		candidates = append(candidates, streetCandidates(tokens, claims, line, above, start)...)
 	}
@@ -82,12 +82,18 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 // name and PVT as the street. The reading that keeps 123 MAIN ST as the street
 // and leaves PVT unaccounted for is offered beside it, costing a step of
 // confidence as the leftover tokens above a street do, and the parser's street
-// data and tie-breaks choose between them.
+// data and tie-breaks choose between them. Where the line might be a unit,
+// W GATE or 3RD, streetCandidates offers that too.
 //
-// A unit line is never what is left here: isSecondaryUnitLine has already read
-// it as the end of the delivery address, and Candidates reaches back over it.
+// A line that does open on a house number is only stray where it might be a
+// unit and the line above is closed by a suffix or postdirectional: 12 D under
+// 123 MAIN ST is, and 9 ELM under 7 ELEVEN is the street of a business.
+//
+// A unit line Claims recognizes is never what is left here: isSecondaryUnitLine
+// has already read it as the end of the delivery address, and Candidates
+// reaches back over it.
 func strayLineAbove(tokens []token.Token, claims []claim.Claim, start, end int) (int, bool) {
-	if start == 0 || houseNumber.MatchString(tokens[start].Text) {
+	if start == 0 {
 		return 0, false
 	}
 
@@ -96,8 +102,13 @@ func strayLineAbove(tokens []token.Token, claims []claim.Claim, start, end int) 
 		!readsStreetLine(tokens, claims, above, start) {
 		return 0, false
 	}
+	if !houseNumber.MatchString(tokens[start].Text) {
+		return above, true
+	}
 
-	return above, true
+	_, unit := secondaryunit.LineClaim(tokens, start, end)
+
+	return above, unit && closesStreetLine(tokens, claims, above, start)
 }
 
 // streetCandidates is Candidates for the street line that opens at start and
@@ -119,6 +130,11 @@ func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.
 	if c, ok := trailingUnit(tokens, claims, street, end); ok {
 		claims = append(slices.Clip(claims), c)
 	}
+
+	// The line between the street and the last line, where there is one, is
+	// joined to the street only as a unit: a directional there is not the
+	// street's postdirectional.
+	below, hasBelow := secondaryunit.LineClaim(tokens, end, line.Span.Start)
 
 	placed := placements(tokens, claims, street, end)
 
@@ -143,6 +159,11 @@ func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.
 					hasPart(accepted, claim.PartSecondaryDesignator), hasPart(accepted, claim.PartDetail)); ok {
 					candidates = append(candidates,
 						line.Candidate(&OrdinaryStreetAddress{}, len(tokens), append(append([]claim.Claim{}, accepted...), above)))
+				}
+
+				if hasBelow && !hasPart(accepted, claim.PartSecondaryDesignator) {
+					candidates = append(candidates,
+						line.Candidate(&OrdinaryStreetAddress{}, len(tokens), append(append([]claim.Claim{}, accepted...), below)))
 				}
 			}
 		}
