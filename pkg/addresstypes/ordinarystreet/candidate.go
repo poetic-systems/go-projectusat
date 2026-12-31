@@ -251,7 +251,8 @@ func isPredirectional(claims []claim.Claim, start, end int) bool {
 //
 // Where the reading has already placed a unit, the one above leads the chain
 // into it, as a unit ahead of the house number does (chainUnit): BLDG 6 over
-// 123 MAIN ST STE 100 is 123 MAIN ST BLDG 6 STE 100 (#311). admitMailbox's
+// 123 MAIN ST STE 100 is 123 MAIN ST BLDG 6 STE 100 (#311). A bare 9 above
+// follows the placed unit instead (joinPrefixUnit). admitMailbox's
 // ruling on # carries over unchanged: #78 is about what a bare # means, not
 // about which line it sits on, so a placed unit still turns a # above the
 // street into the patient's mailbox at Strong, and PMB is still taken wherever
@@ -620,11 +621,17 @@ func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, b
 // field reads the same.
 //
 // Unlike joinSecondary the tail's unit may be unnumbered, UPPER as much as RM
-// 12, because the prefix already supplies the number the chain hangs off. #
-// never chains, for the reason joinSecondary gives.
+// 12, because the prefix already supplies the number the chain hangs off. A
+// written # never chains, for the reason joinSecondary gives.
+//
+// A bare 9 on the line above is the exception. It carries the # designator only
+// because it was written without one, so it is not the mailbox a written #9 is
+// beside a placed unit (#78). It names no level to lead with either, so it
+// follows the placed unit: 9 over 123 MAIN ST APT 4 is APT 4 # 9 (#311).
 func joinPrefixUnit(prefix, placed claim.Claim) (claim.Claim, bool) {
 	ld, ln, ok := secondaryParts(prefix)
-	if !ok || len(prefix.Parts) != 2 || ld.Value == "#" {
+	bare := isBareUnit(prefix)
+	if !ok || len(prefix.Parts) != 2 || (ld.Value == "#" && !bare) {
 		return claim.Claim{}, false
 	}
 
@@ -643,7 +650,12 @@ func joinPrefixUnit(prefix, placed claim.Claim) (claim.Claim, bool) {
 		return claim.Claim{}, false
 	}
 
+	designator := ld
 	value := strings.TrimSpace(ln.Value + " " + rd.Value + " " + rn.Value)
+	if bare {
+		designator.Value = rd.Value
+		value = strings.TrimSpace(rn.Value + " # " + ln.Value)
+	}
 	number := ln
 	number.Value = value
 	tail := claim.ClaimPart{
@@ -658,7 +670,16 @@ func joinPrefixUnit(prefix, placed claim.Claim) (claim.Claim, bool) {
 		confidence = placed.Confidence
 	}
 
-	return claim.Claim{Confidence: confidence, Parts: []claim.ClaimPart{ld, number, tail}}, true
+	return claim.Claim{Confidence: confidence, Parts: []claim.ClaimPart{designator, number, tail}}, true
+}
+
+// isBareUnit reports whether a claim reads one token written without its
+// designator as the unit # 9. secondaryunit holds that at Likely, and a written
+// #9 at Exact.
+func isBareUnit(c claim.Claim) bool {
+	designator, _, _ := secondaryParts(c)
+
+	return designator.Value == "#" && c.Length() == 1 && c.Confidence == claim.ConfidenceLikely
 }
 
 // isUnitClaim reports whether a claim reads a secondary unit or a private

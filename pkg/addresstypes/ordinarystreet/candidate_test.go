@@ -702,23 +702,48 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 				formatted: "123 MAIN ST APT 9 BLDG 6 STE 100",
 			},
 		},
-		{
-			// A bare 9 does not chain, so it is left over. It must not win by
-			// leaving APT 4 in the street name (#311).
-			name:   "a bare number above a street line that ends in a unit",
-			source: "9\n123 MAIN ST APT 4\nHERNDON VA 22071",
-			want: addressReading{
-				confidence: claim.ConfidenceLikely,
-				number:     "123", name: "MAIN", suffix: "ST",
-				designator: "APT", secondary: "4",
-				formatted: "123 MAIN ST APT 4",
-			},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := bestReading(t, tc.source)
 			if *got != tc.want {
 				t.Errorf("best reading\n got %+v\nwant %+v", *got, tc.want)
+			}
+		})
+	}
+}
+
+// A bare 9 above the street follows a unit already placed, and a written #9
+// there is the mailbox (#78, #311).
+func TestABareNumberAboveAPlacedUnitIsAUnitAndNotTheMailbox(t *testing.T) {
+	cases := []struct {
+		in        string
+		secondary string
+		detail    string
+	}{
+		{"9\n123 MAIN ST APT 4\nHERNDON VA 22071", "4 # 9", ""},
+		{"#9\n123 MAIN ST APT 4\nHERNDON VA 22071", "4", "PMB 9"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			tokens := token.Tokenize(tc.in)
+			claims := vocabulary(tokens)
+
+			var offered bool
+			for _, line := range lastline.LineClaims(tokens, claims) {
+				for _, c := range ordinarystreet.Candidates(tokens, claims, line) {
+					a := c.Address
+					if len(c.Leftover) > 0 || a.StreetName != "MAIN" {
+						continue
+					}
+					if a.SecondaryDesignator != "APT" || a.SecondaryNumber != tc.secondary || a.Detail != tc.detail {
+						t.Errorf("reads %s %s, detail %q", a.SecondaryDesignator, a.SecondaryNumber, a.Detail)
+					}
+					offered = true
+				}
+			}
+			if !offered {
+				t.Error("no reading accounts for the line above")
 			}
 		})
 	}

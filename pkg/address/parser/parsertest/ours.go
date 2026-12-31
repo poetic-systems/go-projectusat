@@ -618,9 +618,21 @@ var OursCases = []Case{
 	},
 	{
 		Source: "ours",
-		Note:   "a bare number above a street line that ends in a unit does not push the unit into the street name (go-projectusat#311)",
+		Note:   "a bare number above a street line that ends in a unit is a # unit after it (go-projectusat#311)",
 		Input:  "9\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
-		Want:   "9\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701",
+		Want:   "123 MAIN ST APT 4 # 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a written #9 above a street line that ends in a unit is still the mailbox (go-projectusat#311)",
+		Input:  "#9\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 4 PMB 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a bare number above a street line that ends in several units follows them (go-projectusat#311)",
+		Input:  "9\n123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 STE 100 # 9\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
