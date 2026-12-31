@@ -469,9 +469,10 @@ func TestTrailingClaim(t *testing.T) {
 	}
 }
 
-// A floor written number first on a line of its own is FL n (#310). Anywhere
+// A unit written number first on a line of its own, 2 FL or C BLDG, is the
+// designator and its number (#310). Anywhere
 // else, or with another word on the line, the pair is not claimed.
-func TestFloorAfterNumber(t *testing.T) {
+func TestNumberFirstUnit(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
@@ -480,8 +481,11 @@ func TestFloorAfterNumber(t *testing.T) {
 		{"number then FL", "123 MAIN ST\n2 FL\nSPRINGFIELD IL 62701", true},
 		{"ordinal then FLOOR", "123 MAIN ST\n3RD FLOOR\nSPRINGFIELD IL 62701", true},
 		{"on the street line", "123 MAIN ST 2 FL\nSPRINGFIELD IL 62701", false},
+		{"number then STE", "123 MAIN ST\n2 STE\nSPRINGFIELD IL 62701", true},
+		{"letter then BLDG", "123 MAIN ST\nC BLDG\nSPRINGFIELD IL 62701", true},
+		{"ordinal then STE", "123 MAIN ST\n3RD STE\nSPRINGFIELD IL 62701", false},
 		{"with another word on the line", "123 MAIN ST\nBLDG 2 FL\nSPRINGFIELD IL 62701", false},
-		{"not a floor word", "123 MAIN ST\n2 AB\nSPRINGFIELD IL 62701", false},
+		{"not a designator", "123 MAIN ST\n2 AB\nSPRINGFIELD IL 62701", false},
 	}
 
 	for _, tc := range cases {
@@ -492,12 +496,12 @@ func TestFloorAfterNumber(t *testing.T) {
 			for _, c := range secondaryunit.Claims(tokens) {
 				// Number first: the number part sits ahead of the designator part.
 				if len(c.Parts) == 2 && c.Parts[0].Part == claim.PartSecondaryNumber &&
-					c.Parts[1].Part == claim.PartSecondaryDesignator && c.Parts[1].Value == "FL" {
+					c.Parts[1].Part == claim.PartSecondaryDesignator {
 					got = true
 				}
 			}
 			if got != tc.want {
-				t.Errorf("Claims(%q) offers a number-first floor = %v, want %v", tc.in, got, tc.want)
+				t.Errorf("Claims(%q) offers a number-first unit = %v, want %v", tc.in, got, tc.want)
 			}
 		})
 	}

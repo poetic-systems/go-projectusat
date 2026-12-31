@@ -60,7 +60,7 @@ func Claims(tokens []token.Token) []claim.Claim {
 				claims = append(claims, c)
 			} else if designator, number, ok := bareUnit(tokens, i, clean); ok {
 				claims = append(claims, gluedClaim(i, designator, number, claim.ConfidenceLikely))
-			} else if c, ok := floorAfterNumber(tokens, i, clean); ok {
+			} else if c, ok := numberFirstUnit(tokens, i, clean); ok {
 				claims = append(claims, c)
 			}
 			continue
@@ -219,38 +219,42 @@ func bareUnitParts(text string) (designator, number string, ok bool) {
 	return hashUnit.Short, upper, true
 }
 
-// floorAfterNumber returns the claim on tokens i and i+1 when they are a floor
-// written number first, "2 FL" or "3RD FLOOR", and nothing else is on their
-// line, which sits where a unit line can (#310). The designator follows its
-// number here, but the words are the same: 2 FL is FL 2, as 2FL is. Unlike the
-// one token, the number is bare digits or digits with an ordinal ending and the
-// designator is one of the floor words, so a house number and the street named
-// FL, or any other pair of tokens, is not claimed; the parser's street data
-// still has the other reading to choose against.
-func floorAfterNumber(tokens []token.Token, i int, text string) (claim.Claim, bool) {
+// numberFirstUnit returns the claim on tokens i and i+1 when they are a unit
+// written number first, "2 FL", "3RD FLOOR", "2 STE" or "C BLDG", and nothing
+// else is on their line, which sits where a unit line can (#310). The
+// designator follows its number here, but the words are the same: 2 STE is
+// STE 2, as 2FL is FL 2. The designator is any the standard marks as numbered,
+// so no designator is special-cased, and the number takes the shape a bare
+// unit number takes (see unitNumberShape); only a floor also takes an ordinal
+// ending, 3RD FLOOR. A house number and a street named FL, or any other pair
+// of tokens, is not claimed; the parser's street data still has the other
+// reading to choose against.
+func numberFirstUnit(tokens []token.Token, i int, text string) (claim.Claim, bool) {
 	if i+1 >= len(tokens) || !loneLine(tokens, i, 2) {
 		return claim.Claim{}, false
 	}
 
-	m := floorNumberShape.FindStringSubmatch(strings.ToUpper(text))
-	if m == nil {
-		return claim.Claim{}, false
-	}
-
-	word := strings.ToUpper(textutil.StripPunctuation(tokens[i+1].Text, textutil.StripOptions{}))
-	if word != "FL" && word != "FLR" && word != "FLOOR" {
-		return claim.Claim{}, false
-	}
+	word := textutil.StripPunctuation(tokens[i+1].Text, textutil.StripOptions{})
 
 	info, err := Info(word)
-	if err != nil {
+	if err != nil || !info.Numbered {
 		return claim.Claim{}, false
+	}
+
+	number := strings.ToUpper(text)
+	if !unitNumberShape.MatchString(number) {
+		m := floorNumberShape.FindStringSubmatch(number)
+		if m == nil || info.Short != "FL" {
+			return claim.Claim{}, false
+		}
+
+		number = m[1]
 	}
 
 	return claim.Claim{
 		Confidence: claim.ConfidenceLikely,
 		Parts: []claim.ClaimPart{
-			{Start: i, Length: 1, Part: claim.PartSecondaryNumber, Value: m[1]},
+			{Start: i, Length: 1, Part: claim.PartSecondaryNumber, Value: number},
 			{Start: i + 1, Length: 1, Part: claim.PartSecondaryDesignator, Value: info.Short},
 		},
 	}, true

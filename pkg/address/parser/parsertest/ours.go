@@ -498,6 +498,12 @@ var OursCases = []Case{
 	},
 	{
 		Source: "ours",
+		Note:   "any numbered designator written after its number on its own line below the street is read as it is before it (go-projectusat#310)",
+		Input:  "123 MAIN ST\nC BLDG\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG C\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
 		Note:   "a lone number on its own line above the street, Pub 28 style, is an unnamed unit (go-projectusat#308)",
 		Input:  "9\n123 MAIN ST\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST # 9\nSPRINGFIELD IL 62701",
