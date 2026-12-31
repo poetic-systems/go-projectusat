@@ -681,15 +681,14 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 			},
 		},
 		{
-			// Both units are kept, the one above leading, as a unit ahead of
-			// the house number does (#311).
+			// Both units are kept, the one above following (#311).
 			name:   "a secondary unit above a street line that ends in one",
 			source: "BLDG 6\n123 MAIN ST STE 100\nHERNDON VA 22071",
 			want: addressReading{
 				confidence: claim.ConfidenceStrong,
 				number:     "123", name: "MAIN", suffix: "ST",
-				designator: "BLDG", secondary: "6 STE 100",
-				formatted: "123 MAIN ST BLDG 6 STE 100",
+				designator: "STE", secondary: "100 BLDG 6",
+				formatted: "123 MAIN ST STE 100 BLDG 6",
 			},
 		},
 		{
@@ -698,8 +697,8 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 			want: addressReading{
 				confidence: claim.ConfidenceStrong,
 				number:     "123", name: "MAIN", suffix: "ST",
-				designator: "APT", secondary: "9 BLDG 6 STE 100",
-				formatted: "123 MAIN ST APT 9 BLDG 6 STE 100",
+				designator: "BLDG", secondary: "6 STE 100 APT 9",
+				formatted: "123 MAIN ST BLDG 6 STE 100 APT 9",
 			},
 		},
 		{
@@ -718,8 +717,8 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 			want: addressReading{
 				confidence: claim.ConfidenceStrong,
 				number:     "123", name: "MAIN", suffix: "ST",
-				designator: "APT", secondary: "4 APT 5",
-				formatted: "123 MAIN ST APT 4 APT 5",
+				designator: "APT", secondary: "5 APT 4",
+				formatted: "123 MAIN ST APT 5 APT 4",
 			},
 		},
 		{
@@ -742,16 +741,16 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 	}
 }
 
-// A bare 9 above the street follows a unit already placed, and a written #9
-// there is the mailbox (#78, #311).
-func TestABareNumberAboveAPlacedUnitIsAUnitAndNotTheMailbox(t *testing.T) {
+// A bare 9 above a street line that has placed a unit is left over, and a
+// written #9 there is the mailbox (#78, #311).
+func TestABareNumberAboveAPlacedUnitIsLeftOver(t *testing.T) {
 	cases := []struct {
-		in        string
-		secondary string
-		detail    string
+		in       string
+		detail   string
+		leftover int
 	}{
-		{"9\n123 MAIN ST APT 4\nHERNDON VA 22071", "4 # 9", ""},
-		{"#9\n123 MAIN ST APT 4\nHERNDON VA 22071", "4", "PMB 9"},
+		{"9\n123 MAIN ST APT 4\nHERNDON VA 22071", "", 1},
+		{"#9\n123 MAIN ST APT 4\nHERNDON VA 22071", "PMB 9", 0},
 	}
 
 	for _, tc := range cases {
@@ -759,21 +758,21 @@ func TestABareNumberAboveAPlacedUnitIsAUnitAndNotTheMailbox(t *testing.T) {
 			tokens := token.Tokenize(tc.in)
 			claims := vocabulary(tokens)
 
-			var offered bool
+			fewest := len(tokens)
 			for _, line := range lastline.LineClaims(tokens, claims) {
 				for _, c := range ordinarystreet.Candidates(tokens, claims, line) {
 					a := c.Address
-					if len(c.Leftover) > 0 || a.StreetName != "MAIN" {
+					if a.StreetName != "MAIN" || a.SecondaryDesignator != "APT" {
 						continue
 					}
-					if a.SecondaryDesignator != "APT" || a.SecondaryNumber != tc.secondary || a.Detail != tc.detail {
+					if a.SecondaryNumber != "4" || (a.Detail != "" && a.Detail != tc.detail) {
 						t.Errorf("reads %s %s, detail %q", a.SecondaryDesignator, a.SecondaryNumber, a.Detail)
 					}
-					offered = true
+					fewest = min(fewest, len(c.Leftover))
 				}
 			}
-			if !offered {
-				t.Error("no reading accounts for the line above")
+			if fewest != tc.leftover {
+				t.Errorf("fewest leftover spans = %d, want %d", fewest, tc.leftover)
 			}
 		})
 	}

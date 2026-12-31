@@ -249,10 +249,11 @@ func isPredirectional(claims []claim.Claim, start, end int) bool {
 // elements this package already admits at the end of its own line — a
 // secondary unit or a private mailbox — are the only ones offered here.
 //
-// Where the reading has already placed a unit, the one above leads the chain
-// into it, as a unit ahead of the house number does (chainUnit): BLDG 6 over
-// 123 MAIN ST STE 100 is 123 MAIN ST BLDG 6 STE 100 (#311). A bare 9 above
-// follows the placed unit instead (joinPrefixUnit). admitMailbox's
+// Where the reading has already placed a unit, the one above follows it: a unit
+// on a line of its own is taken as a place within the units on the street line,
+// as the patient's mailbox is, so APT 9 over 123 MAIN ST APT 4 is 123 MAIN ST
+// APT 4 APT 9 (#311, joinAboveUnit). A bare 9 above is not read as a unit beside
+// a placed one, and is left over. admitMailbox's
 // ruling on # carries over unchanged: #78 is about what a bare # means, not
 // about which line it sits on, so a placed unit still turns a # above the
 // street into the patient's mailbox at Strong, and PMB is still taken wherever
@@ -264,7 +265,7 @@ func withAboveUnit(tokens []token.Token, claims, accepted []claim.Claim, start i
 	}
 
 	above := lineStart(tokens, start-1)
-	if chained, ok := chainUnit(claims, accepted, above, start); ok {
+	if chained, ok := chainUnit(claims, accepted, above, start, joinAboveUnit); ok {
 		return chained, true
 	}
 
@@ -574,7 +575,7 @@ func prefixUnitEnd(tokens []token.Token, claims []claim.Claim, from, end int) in
 func withPrefixUnit(claims, accepted []claim.Claim, start, end int) []claim.Claim {
 	prefixes := unitRuns(claims, start, end)
 
-	if chained, ok := chainUnit(prefixes, accepted, start, end); ok {
+	if chained, ok := chainUnit(prefixes, accepted, start, end, joinPrefixUnit); ok {
 		return chained
 	}
 
@@ -586,11 +587,15 @@ func withPrefixUnit(claims, accepted []claim.Claim, start, end int) []claim.Clai
 	return accepted
 }
 
-// chainUnit returns a reading's accepted claims with the unit it placed chained
-// behind the one claimed for exactly the tokens from start to end, if the two
-// can be. See joinPrefixUnit. A unit or mailbox that repeats a placed one is
-// folded into it instead: APT 4 over 123 MAIN ST APT 4 is one APT 4 (#311).
-func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, bool) {
+// chainUnit returns a reading's accepted claims with the unit it placed and the
+// one claimed for exactly the tokens from start to end chained by join, if the
+// two can be. See joinPrefixUnit and joinAboveUnit. A unit or mailbox that
+// repeats a placed one is folded into it instead: APT 4 over 123 MAIN ST APT 4
+// is one APT 4 (#311).
+func chainUnit(
+	claims, accepted []claim.Claim, start, end int,
+	join func(ahead, placed claim.Claim) (claim.Claim, bool),
+) ([]claim.Claim, bool) {
 	unitPlaced := hasPart(accepted, claim.PartSecondaryDesignator)
 
 	for i, placed := range accepted {
@@ -604,7 +609,7 @@ func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, b
 			}
 			merged, ok := foldRepeat(c, placed, unitPlaced)
 			if !ok {
-				merged, ok = joinPrefixUnit(c, placed)
+				merged, ok = join(c, placed)
 			}
 			if ok {
 				out := slices.Clone(accepted)
@@ -670,17 +675,11 @@ func repeatsUnit(c, placed claim.Claim) bool {
 // field reads the same.
 //
 // Unlike joinSecondary the tail's unit may be unnumbered, UPPER as much as RM
-// 12, because the prefix already supplies the number the chain hangs off. A
-// written # never chains, for the reason joinSecondary gives.
-//
-// A bare 9 on the line above is the exception. It carries the # designator only
-// because it was written without one, so it is not the mailbox a written #9 is
-// beside a placed unit (#78). It names no level to lead with either, so it
-// follows the placed unit: 9 over 123 MAIN ST APT 4 is APT 4 # 9 (#311).
+// 12, because the prefix already supplies the number the chain hangs off. #
+// never chains, for the reason joinSecondary gives.
 func joinPrefixUnit(prefix, placed claim.Claim) (claim.Claim, bool) {
 	ld, ln, ok := secondaryParts(prefix)
-	bare := isBareUnit(prefix)
-	if !ok || len(prefix.Parts) != 2 || (ld.Value == "#" && !bare) {
+	if !ok || len(prefix.Parts) != 2 || ld.Value == "#" {
 		return claim.Claim{}, false
 	}
 
@@ -699,12 +698,7 @@ func joinPrefixUnit(prefix, placed claim.Claim) (claim.Claim, bool) {
 		return claim.Claim{}, false
 	}
 
-	designator := ld
 	value := strings.TrimSpace(ln.Value + " " + rd.Value + " " + rn.Value)
-	if bare {
-		designator.Value = rd.Value
-		value = strings.TrimSpace(rn.Value + " # " + ln.Value)
-	}
 	number := ln
 	number.Value = value
 	tail := claim.ClaimPart{
@@ -719,7 +713,38 @@ func joinPrefixUnit(prefix, placed claim.Claim) (claim.Claim, bool) {
 		confidence = placed.Confidence
 	}
 
-	return claim.Claim{Confidence: confidence, Parts: []claim.ClaimPart{designator, number, tail}}, true
+	return claim.Claim{Confidence: confidence, Parts: []claim.ClaimPart{ld, number, tail}}, true
+}
+
+// joinAboveUnit chains a numbered unit on the line above the street into the
+// unit the tail placed after the street, the placed unit leading. The chained
+// number is carried on both runs, as joinPrefixUnit does. # never chains.
+func joinAboveUnit(above, placed claim.Claim) (claim.Claim, bool) {
+	ad, an, ok := secondaryParts(above)
+	if !ok || len(above.Parts) != 2 || ad.Value == "#" || !assigns(placed, claim.PartSecondaryDesignator) {
+		return claim.Claim{}, false
+	}
+
+	pd, pn, _ := secondaryParts(placed)
+	if pd.Value == "#" {
+		return claim.Claim{}, false
+	}
+
+	number := claim.ClaimPart{
+		Start:  above.Start(),
+		Length: above.End() - above.Start(),
+		Part:   claim.PartSecondaryNumber,
+		Value:  strings.TrimSpace(pn.Value + " " + ad.Value + " " + an.Value),
+	}
+	parts := []claim.ClaimPart{number}
+	for _, p := range placed.Parts {
+		if p.Part == claim.PartSecondaryNumber {
+			p.Value = number.Value
+		}
+		parts = append(parts, p)
+	}
+
+	return claim.Claim{Confidence: min(above.Confidence, placed.Confidence), Parts: parts}, true
 }
 
 // isBareUnit reports whether a claim reads one token written without its

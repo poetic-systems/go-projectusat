@@ -606,21 +606,21 @@ var OursCases = []Case{
 	},
 	{
 		Source: "ours",
-		Note:   "a unit above a street line that ends in a unit leads it, and the street keeps its name (go-projectusat#311)",
+		Note:   "a unit above a street line that ends in a unit follows it, and the street keeps its name (go-projectusat#311)",
 		Input:  "APT 9\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST APT 9 APT 4\nSPRINGFIELD IL 62701",
+		Want:   "123 MAIN ST APT 4 APT 9\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
-		Note:   "a building above a street line that ends in a suite leads the suite (go-projectusat#311)",
+		Note:   "a building above a street line that ends in a suite follows the suite (go-projectusat#311)",
 		Input:  "BLDG 6\n123 MAIN ST STE 100\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+		Want:   "123 MAIN ST STE 100 BLDG 6\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
-		Note:   "a bare number above a street line that ends in a unit is a # unit after it (go-projectusat#311)",
+		Note:   "a bare number above a street line that ends in a unit is not a unit, and stays above (go-projectusat#311)",
 		Input:  "9\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST APT 4 # 9\nSPRINGFIELD IL 62701",
+		Want:   "9\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
@@ -630,15 +630,15 @@ var OursCases = []Case{
 	},
 	{
 		Source: "ours",
-		Note:   "a bare number above a street line that ends in several units follows them (go-projectusat#311)",
+		Note:   "a bare number above a street line that ends in several units is not a unit, and stays above (go-projectusat#311)",
 		Input:  "9\n123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST BLDG 6 STE 100 # 9\nSPRINGFIELD IL 62701",
+		Want:   "9\n123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
-		Note:   "a unit above a highway that ends in a unit leads it (go-projectusat#311)",
+		Note:   "a unit above a highway that ends in a unit follows it (go-projectusat#311)",
 		Input:  "APT 9\n123 HIGHWAY 9 LOT 4\nSPRINGFIELD, IL 62701",
-		Want:   "123 HIGHWAY 9 APT 9 LOT 4\nSPRINGFIELD IL 62701",
+		Want:   "123 HIGHWAY 9 LOT 4 APT 9\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
@@ -656,13 +656,13 @@ var OursCases = []Case{
 		Source: "ours",
 		Note:   "units of one type with different numbers are both kept (go-projectusat#311)",
 		Input:  "APT 4\n123 MAIN ST APT 5\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST APT 4 APT 5\nSPRINGFIELD IL 62701",
+		Want:   "123 MAIN ST APT 5 APT 4\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
 		Note:   "units of different types with one number are both kept (go-projectusat#311)",
 		Input:  "STE 4\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
-		Want:   "123 MAIN ST STE 4 APT 4\nSPRINGFIELD IL 62701",
+		Want:   "123 MAIN ST APT 4 STE 4\nSPRINGFIELD IL 62701",
 	},
 	{
 		Source: "ours",
