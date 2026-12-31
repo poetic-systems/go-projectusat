@@ -680,6 +680,40 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 				formatted: "10 MAIN ST STE 11 PMB 234",
 			},
 		},
+		{
+			// Both units are kept, the one above leading, as a unit ahead of
+			// the house number does (#311).
+			name:   "a secondary unit above a street line that ends in one",
+			source: "BLDG 6\n123 MAIN ST STE 100\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceStrong,
+				number:     "123", name: "MAIN", suffix: "ST",
+				designator: "BLDG", secondary: "6 STE 100",
+				formatted: "123 MAIN ST BLDG 6 STE 100",
+			},
+		},
+		{
+			name:   "a secondary unit above a street line that ends in several",
+			source: "APT 9\n123 MAIN ST BLDG 6 STE 100\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceStrong,
+				number:     "123", name: "MAIN", suffix: "ST",
+				designator: "APT", secondary: "9 BLDG 6 STE 100",
+				formatted: "123 MAIN ST APT 9 BLDG 6 STE 100",
+			},
+		},
+		{
+			// A bare 9 does not chain, so it is left over. It must not win by
+			// leaving APT 4 in the street name (#311).
+			name:   "a bare number above a street line that ends in a unit",
+			source: "9\n123 MAIN ST APT 4\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceLikely,
+				number:     "123", name: "MAIN", suffix: "ST",
+				designator: "APT", secondary: "4",
+				formatted: "123 MAIN ST APT 4",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := bestReading(t, tc.source)

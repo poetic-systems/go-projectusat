@@ -604,4 +604,34 @@ var OursCases = []Case{
 		Input:  "123 MAIN ST\n3RD ST\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "a unit above a street line that ends in a unit leads it, and the street keeps its name (go-projectusat#311)",
+		Input:  "APT 9\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 9 APT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a building above a street line that ends in a suite leads the suite (go-projectusat#311)",
+		Input:  "BLDG 6\n123 MAIN ST STE 100\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a bare number above a street line that ends in a unit does not push the unit into the street name (go-projectusat#311)",
+		Input:  "9\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "9\n123 MAIN ST APT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a unit above a highway that ends in a unit leads it (go-projectusat#311)",
+		Input:  "APT 9\n123 HIGHWAY 9 LOT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 HIGHWAY 9 APT 9 LOT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a unit above a highway numbered with a pound sign leaves the pound sign in the name (go-projectusat#311)",
+		Input:  "APT 9\n123 HIGHWAY 9 # 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 HIGHWAY 9 # 4 APT 9\nSPRINGFIELD IL 62701",
+	},
 }

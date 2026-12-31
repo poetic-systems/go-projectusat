@@ -39,7 +39,7 @@ import (
 // whole of that line is exactly one claim this package already admits at the
 // end of its own line, a second reading accepts it too. Pub 28 §213.3 puts a
 // secondary unit there when it does not fit on the street line, and §285's
-// four-line CMRA form puts PMB 234 or #234 there. See aboveLineClaim.
+// four-line CMRA form puts PMB 234 or #234 there. See withAboveUnit.
 //
 // Anything else above the street line — a business name, an urbanization — is
 // not this package's business and falls out as leftover, which costs the
@@ -115,7 +115,7 @@ func strayLineAbove(tokens []token.Token, claims []claim.Claim, start, end int) 
 // closes at end, with the last line the whole address ends in.
 func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.LineClaim, start, end int) []*address.CandidateAddress {
 	// The street begins at the house number, and anything ahead of it is not
-	// street. aboveLineClaim keeps the line start: it looks at the line above.
+	// street. withAboveUnit keeps the line start: it looks at the line above.
 	unit := businessBoundary(tokens, claims, start, end)
 
 	var business []claim.Claim
@@ -127,6 +127,9 @@ func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.
 	// the end of the delivery address. See prefixUnitEnd.
 	street := prefixUnitEnd(tokens, claims, unit, end)
 
+	// The street data settles whether a bare trailing 9 is a unit, so
+	// swallowsUnit is not asked about the claim trailingUnit adds.
+	written := claims
 	if c, ok := trailingUnit(tokens, claims, street, end); ok {
 		claims = append(slices.Clip(claims), c)
 	}
@@ -155,10 +158,9 @@ func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.
 				candidates = append(candidates,
 					line.Candidate(&OrdinaryStreetAddress{}, len(tokens), accepted))
 
-				if above, ok := aboveLineClaim(tokens, claims, start,
-					hasPart(accepted, claim.PartSecondaryDesignator), hasPart(accepted, claim.PartDetail)); ok {
+				if withAbove, ok := withAboveUnit(tokens, claims, accepted, start); ok && !swallowsUnit(tokens, written, street, t) {
 					candidates = append(candidates,
-						line.Candidate(&OrdinaryStreetAddress{}, len(tokens), append(append([]claim.Claim{}, accepted...), above)))
+						line.Candidate(&OrdinaryStreetAddress{}, len(tokens), withAbove))
 				}
 
 				if hasBelow && !hasPart(accepted, claim.PartSecondaryDesignator) {
@@ -238,34 +240,66 @@ func isPredirectional(claims []claim.Claim, start, end int) bool {
 	return false
 }
 
-// aboveLineClaim returns the claim this package accepts from the line
-// immediately above the street line, if the pool offers one.
+// withAboveUnit returns a reading's accepted claims with the unit or private
+// mailbox on the line immediately above the street line accounted for, and
+// whether the pool offers one that can be.
 //
 // It is isSecondaryUnitLine's rule applied in the other direction: only a
 // line covered by exactly one such claim qualifies, and the same two
 // elements this package already admits at the end of its own line — a
 // secondary unit or a private mailbox — are the only ones offered here.
 //
-// unitPlaced and detailPlaced describe what this reading of the street line
-// itself has already accepted. A second secondary unit is never offered
-// beside one already placed — the standard has one designator per address —
-// and admitMailbox's ruling on # carries over unchanged: #78 is about what a
-// bare # means, not about which line it sits on, so a placed unit still
-// turns a # above the street into the patient's mailbox at Strong, and PMB is
-// still taken wherever it stands. A second Detail is never offered beside one
-// the street line's own tail already supplied, for the same reason as the
-// second secondary unit.
-func aboveLineClaim(tokens []token.Token, claims []claim.Claim, start int, unitPlaced, detailPlaced bool) (claim.Claim, bool) {
+// Where the reading has already placed a unit, the one above leads the chain
+// into it, as a unit ahead of the house number does (chainUnit): BLDG 6 over
+// 123 MAIN ST STE 100 is 123 MAIN ST BLDG 6 STE 100 (#311). admitMailbox's
+// ruling on # carries over unchanged: #78 is about what a bare # means, not
+// about which line it sits on, so a placed unit still turns a # above the
+// street into the patient's mailbox at Strong, and PMB is still taken wherever
+// it stands. A second Detail is never offered beside one the street line's own
+// tail already supplied.
+func withAboveUnit(tokens []token.Token, claims, accepted []claim.Claim, start int) ([]claim.Claim, bool) {
 	if start <= 0 {
-		return claim.Claim{}, false
+		return nil, false
 	}
 
-	return spanClaim(claims, lineStart(tokens, start-1), start, unitPlaced, detailPlaced)
+	above := lineStart(tokens, start-1)
+	if chained, ok := chainUnit(claims, accepted, above, start); ok {
+		return chained, true
+	}
+
+	c, ok := spanClaim(claims, above, start,
+		hasPart(accepted, claim.PartSecondaryDesignator), hasPart(accepted, claim.PartDetail))
+
+	return append(slices.Clip(accepted), c), ok
+}
+
+// swallowsUnit reports whether the street name the tail leaves ends in a unit
+// written after a whole street line or a claimed street name, as MAIN ST APT 4
+// and HIGHWAY 9 LOT 4 do. A unit on the line above is not offered beside such a
+// name: it would account for every token and win over the reading that places
+// APT 4 (#311). A # inside a claimed name, as in HIGHWAY 9 # 4, stays there, as it
+// does with no line above.
+func swallowsUnit(tokens []token.Token, claims []claim.Claim, start int, t tail) bool {
+	if hasPart(t.claims, claim.PartStreetSuffix) {
+		return false
+	}
+
+	return slices.ContainsFunc(claims, func(c claim.Claim) bool {
+		if !isUnitClaim(c) || c.Start() <= start || c.End() != t.nameEnd {
+			return false
+		}
+		if strings.HasPrefix(tokens[c.Start()].Text, "#") && insideClaim(claims, c.Start()) {
+			return false
+		}
+
+		return closesStreetLine(tokens, claims, start, c.Start()) ||
+			len(endingAt(claims, claim.PartStreetName, c.Start(), start)) > 1
+	})
 }
 
 // spanClaim returns the secondary unit or private mailbox claim this package
 // accepts for exactly the tokens from start to end, if the pool offers one. It
-// is the rule aboveLineClaim describes, and it is the same rule for a unit
+// is the rule withAboveUnit describes, and it is the same rule for a unit
 // written ahead of the house number on the street line itself: which line, or
 // which end of the line, the unit is written on does not change what it is.
 func spanClaim(claims []claim.Claim, start, end int, unitPlaced, detailPlaced bool) (claim.Claim, bool) {
@@ -539,19 +573,8 @@ func prefixUnitEnd(tokens []token.Token, claims []claim.Claim, from, end int) in
 func withPrefixUnit(claims, accepted []claim.Claim, start, end int) []claim.Claim {
 	prefixes := unitRuns(claims, start, end)
 
-	for i, placed := range accepted {
-		if !assigns(placed, claim.PartSecondaryDesignator) {
-			continue
-		}
-
-		for _, prefix := range prefixes {
-			if merged, ok := joinPrefixUnit(prefix, placed); ok {
-				out := append([]claim.Claim{}, accepted...)
-				out[i] = merged
-
-				return out
-			}
-		}
+	if chained, ok := chainUnit(prefixes, accepted, start, end); ok {
+		return chained
 	}
 
 	if prefix, ok := spanClaim(prefixes, start, end,
@@ -560,6 +583,31 @@ func withPrefixUnit(claims, accepted []claim.Claim, start, end int) []claim.Clai
 	}
 
 	return accepted
+}
+
+// chainUnit returns a reading's accepted claims with the unit it placed chained
+// behind the one claimed for exactly the tokens from start to end, if the two
+// can be. See joinPrefixUnit.
+func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, bool) {
+	for i, placed := range accepted {
+		if !assigns(placed, claim.PartSecondaryDesignator) {
+			continue
+		}
+
+		for _, c := range claims {
+			if c.Start() != start || c.End() != end {
+				continue
+			}
+			if merged, ok := joinPrefixUnit(c, placed); ok {
+				out := slices.Clone(accepted)
+				out[i] = merged
+
+				return out, true
+			}
+		}
+	}
+
+	return nil, false
 }
 
 // joinPrefixUnit chains a numbered unit written ahead of the house number into
