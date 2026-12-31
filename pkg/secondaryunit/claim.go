@@ -427,7 +427,8 @@ func numberedConfidence(text string, info *SecondaryUnit, number string) claim.C
 }
 
 // looksLikeUnitNumber reports whether a token reads as a unit number: a digit
-// anywhere, or a single letter, which covers 4B, 200, and UNIT A alike.
+// anywhere, or a single letter written once or repeated, which covers 4B, 200,
+// UNIT A, and UNIT AA alike.
 //
 // This is not a test of whether the token can be a unit number. Anything can.
 // It only separates the ordinary case from the one worth doubting.
@@ -436,13 +437,13 @@ func looksLikeUnitNumber(text string) bool {
 		return true
 	}
 
-	if utf8.RuneCountInString(text) != 1 {
+	// One letter, or one letter repeated: AA, BB, CCC (#310).
+	first, _ := utf8.DecodeRuneInString(text)
+	if !unicode.IsLetter(first) {
 		return false
 	}
 
-	r, _ := utf8.DecodeRuneInString(text)
-
-	return unicode.IsLetter(r)
+	return strings.Trim(text, string(first)) == ""
 }
 
 // designatorConfidence rates a matched token. The standard abbreviation is a

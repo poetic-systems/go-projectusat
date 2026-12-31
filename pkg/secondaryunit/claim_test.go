@@ -525,6 +525,8 @@ func TestLineClaim(t *testing.T) {
 		{"9A9", "#", "9A9"},
 		{"A9A", "#", "A9A"},
 		{"E", "#", "E"},
+		{"AA", "#", "AA"},
+		{"BLDG BB", "BLDG", "BB"},
 		{"WEST DOOR", "", ""}, // eight characters
 		{"PVT", "", ""},       // nothing like a unit number
 		{"STE", "", ""},       // no number
