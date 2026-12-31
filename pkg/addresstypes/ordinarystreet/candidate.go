@@ -588,10 +588,13 @@ func withPrefixUnit(claims, accepted []claim.Claim, start, end int) []claim.Clai
 
 // chainUnit returns a reading's accepted claims with the unit it placed chained
 // behind the one claimed for exactly the tokens from start to end, if the two
-// can be. See joinPrefixUnit.
+// can be. See joinPrefixUnit. A unit or mailbox that repeats a placed one is
+// folded into it instead: APT 4 over 123 MAIN ST APT 4 is one APT 4 (#311).
 func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, bool) {
+	unitPlaced := hasPart(accepted, claim.PartSecondaryDesignator)
+
 	for i, placed := range accepted {
-		if !assigns(placed, claim.PartSecondaryDesignator) {
+		if !isUnitClaim(placed) {
 			continue
 		}
 
@@ -599,7 +602,11 @@ func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, b
 			if c.Start() != start || c.End() != end {
 				continue
 			}
-			if merged, ok := joinPrefixUnit(c, placed); ok {
+			merged, ok := foldRepeat(c, placed, unitPlaced)
+			if !ok {
+				merged, ok = joinPrefixUnit(c, placed)
+			}
+			if ok {
 				out := slices.Clone(accepted)
 				out[i] = merged
 
@@ -609,6 +616,48 @@ func chainUnit(claims, accepted []claim.Claim, start, end int) ([]claim.Claim, b
 	}
 
 	return nil, false
+}
+
+// foldRepeat merges a unit or mailbox written ahead of the house number into the
+// placed one it repeats. The placed parts come last, so the address reads as the
+// street line wrote it. A # is only the mailbox beside a placed unit
+// (admitMailbox). A bare trailing 9 is not folded into, because the street data
+// decides whether it is a unit at all (trailingUnit).
+func foldRepeat(ahead, placed claim.Claim, unitPlaced bool) (claim.Claim, bool) {
+	if assigns(ahead, claim.PartDetail) {
+		if _, ok := admitMailbox(ahead, unitPlaced); !ok {
+			return claim.Claim{}, false
+		}
+	}
+	if isBareUnit(placed) || !repeatsUnit(ahead, placed) {
+		return claim.Claim{}, false
+	}
+
+	return claim.Claim{
+		Confidence: min(ahead.Confidence, placed.Confidence),
+		Parts:      slices.Concat(ahead.Parts, placed.Parts),
+	}, true
+}
+
+// repeatsUnit reports whether c has the same type and value as placed, or as one
+// of the numbered units chained in it: APT 4 repeats APT 4 and BLDG 6 APT 4, and
+// not APT 5 or STE 4.
+func repeatsUnit(c, placed claim.Claim) bool {
+	if assigns(c, claim.PartDetail) || assigns(placed, claim.PartDetail) {
+		return slices.ContainsFunc(c.Parts, func(p claim.ClaimPart) bool {
+			return slices.ContainsFunc(placed.Parts, func(q claim.ClaimPart) bool {
+				return p.Part == claim.PartDetail && q.Part == claim.PartDetail && p.Value == q.Value
+			})
+		})
+	}
+
+	cd, cn, numbered := secondaryParts(c)
+	pd, pn, _ := secondaryParts(placed)
+	if !numbered {
+		return cd.Value == pd.Value && pn.Value == ""
+	}
+
+	return strings.Contains(" "+pd.Value+" "+pn.Value+" ", " "+cd.Value+" "+cn.Value+" ")
 }
 
 // joinPrefixUnit chains a numbered unit written ahead of the house number into
@@ -934,6 +983,9 @@ func secondaryReadings(claims []claim.Claim, end, floor int) []*claim.Claim {
 // so BSMT STE 480 becomes BSMT with the number STE 480 rather than dropping
 // BSMT (#188); the claim it leads into must be numbered.
 //
+// A right that repeats a unit already in left adds nothing: APT 4 APT 4 is APT 4
+// (#311).
+//
 // # is never joined. Beside a placed unit it is the mailbox (#78, admitMailbox),
 // and a chain through it would offer STE 11 # 234 as a rival to STE 11 PMB 234.
 func joinSecondary(left, right claim.Claim) (claim.Claim, bool) {
@@ -945,6 +997,9 @@ func joinSecondary(left, right claim.Claim) (claim.Claim, bool) {
 
 	var number claim.ClaimPart
 	switch {
+	case lok && repeatsUnit(right, left):
+		number = ln
+		number.Length = rn.End() - ln.Start
 	case lok:
 		number = ln
 		number.Length = rn.End() - ln.Start

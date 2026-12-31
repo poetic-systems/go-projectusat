@@ -646,4 +646,46 @@ var OursCases = []Case{
 		Input:  "APT 9\n123 HIGHWAY 9 # 4\nSPRINGFIELD, IL 62701",
 		Want:   "123 HIGHWAY 9 # 4 APT 9\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "a unit above the street that repeats the street line's unit is written once (go-projectusat#311)",
+		Input:  "APT 4\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "units of one type with different numbers are both kept (go-projectusat#311)",
+		Input:  "APT 4\n123 MAIN ST APT 5\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 4 APT 5\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "units of different types with one number are both kept (go-projectusat#311)",
+		Input:  "STE 4\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST STE 4 APT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a unit above the street that repeats one of several is written once, in the street line's order (go-projectusat#311)",
+		Input:  "APT 4\n123 MAIN ST BLDG 6 APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 APT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a unit repeated on the street line is written once (go-projectusat#311)",
+		Input:  "123 MAIN ST APT 4 APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 4\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a private mailbox above the street that repeats the street line's is written once (go-projectusat#311)",
+		Input:  "PMB 9\n123 MAIN ST PMB 9\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST PMB 9\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a private mailbox above the street that repeats the one after a unit is written once (go-projectusat#311)",
+		Input:  "PMB 9\n123 MAIN ST APT 4 PMB 9\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 4 PMB 9\nSPRINGFIELD IL 62701",
+	},
 }

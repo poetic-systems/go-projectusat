@@ -702,6 +702,36 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 				formatted: "123 MAIN ST APT 9 BLDG 6 STE 100",
 			},
 		},
+		{
+			name:   "a unit above the street that repeats the placed one",
+			source: "APT 4\n123 MAIN ST APT 4\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceStrong,
+				number:     "123", name: "MAIN", suffix: "ST",
+				designator: "APT", secondary: "4",
+				formatted: "123 MAIN ST APT 4",
+			},
+		},
+		{
+			name:   "a unit above the street with another number than the placed one",
+			source: "APT 4\n123 MAIN ST APT 5\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceStrong,
+				number:     "123", name: "MAIN", suffix: "ST",
+				designator: "APT", secondary: "4 APT 5",
+				formatted: "123 MAIN ST APT 4 APT 5",
+			},
+		},
+		{
+			name:   "a mailbox above the street that repeats the placed one",
+			source: "PMB 9\n123 MAIN ST PMB 9\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceStrong,
+				number:     "123", name: "MAIN", suffix: "ST",
+				detail:    "PMB 9",
+				formatted: "123 MAIN ST PMB 9",
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := bestReading(t, tc.source)
