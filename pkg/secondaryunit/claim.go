@@ -60,6 +60,8 @@ func Claims(tokens []token.Token) []claim.Claim {
 				claims = append(claims, c)
 			} else if designator, number, ok := bareUnit(tokens, i, clean); ok {
 				claims = append(claims, gluedClaim(i, designator, number, claim.ConfidenceLikely))
+			} else if c, ok := floorAfterNumber(tokens, i, clean); ok {
+				claims = append(claims, c)
 			}
 			continue
 		}
@@ -217,16 +219,64 @@ func bareUnitParts(text string) (designator, number string, ok bool) {
 	return hashUnit.Short, upper, true
 }
 
+// floorAfterNumber returns the claim on tokens i and i+1 when they are a floor
+// written number first, "2 FL" or "3RD FLOOR", and nothing else is on their
+// line, which sits where a unit line can (#310). The designator follows its
+// number here, but the words are the same: 2 FL is FL 2, as 2FL is. Unlike the
+// one token, the number is bare digits or digits with an ordinal ending and the
+// designator is one of the floor words, so a house number and the street named
+// FL, or any other pair of tokens, is not claimed; the parser's street data
+// still has the other reading to choose against.
+func floorAfterNumber(tokens []token.Token, i int, text string) (claim.Claim, bool) {
+	if i+1 >= len(tokens) || !loneLine(tokens, i, 2) {
+		return claim.Claim{}, false
+	}
+
+	m := floorNumberShape.FindStringSubmatch(strings.ToUpper(text))
+	if m == nil {
+		return claim.Claim{}, false
+	}
+
+	word := strings.ToUpper(textutil.StripPunctuation(tokens[i+1].Text, textutil.StripOptions{}))
+	if word != "FL" && word != "FLR" && word != "FLOOR" {
+		return claim.Claim{}, false
+	}
+
+	info, err := Info(word)
+	if err != nil {
+		return claim.Claim{}, false
+	}
+
+	return claim.Claim{
+		Confidence: claim.ConfidenceLikely,
+		Parts: []claim.ClaimPart{
+			{Start: i, Length: 1, Part: claim.PartSecondaryNumber, Value: m[1]},
+			{Start: i + 1, Length: 1, Part: claim.PartSecondaryDesignator, Value: info.Short},
+		},
+	}, true
+}
+
+// floorNumberShape is the number of a floor written ahead of its designator:
+// digits and an optional ordinal ending, 2, 2ND.
+var floorNumberShape = regexp.MustCompile(`^(\d+)(?:ST|ND|RD|TH)?$`)
+
 // aloneBetweenLines reports whether token i is alone on its line and that line
 // sits where a unit line can: between two lines of the address, or first with
 // at least two lines below it.
 func aloneBetweenLines(tokens []token.Token, i int) bool {
-	if i+1 >= len(tokens) {
+	return loneLine(tokens, i, 1)
+}
+
+// loneLine reports whether the n tokens from i are all of their line and that
+// line sits where a unit line can.
+func loneLine(tokens []token.Token, i, n int) bool {
+	last := i + n - 1
+	if last+1 >= len(tokens) {
 		return false
 	}
 
 	line := tokens[i].Line
-	if tokens[i+1].Line <= line {
+	if tokens[last].Line != line || tokens[last+1].Line <= line {
 		return false
 	}
 
@@ -234,8 +284,8 @@ func aloneBetweenLines(tokens []token.Token, i int) bool {
 		return tokens[i-1].Line < line
 	}
 
-	below := tokens[i+1].Line
-	for _, t := range tokens[i+2:] {
+	below := tokens[last+1].Line
+	for _, t := range tokens[last+2:] {
 		if t.Line > below {
 			return true
 		}

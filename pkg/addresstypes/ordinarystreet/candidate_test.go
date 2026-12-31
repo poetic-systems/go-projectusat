@@ -757,3 +757,34 @@ func TestFormatStreetLineDelegatesToTheOrdinaryOrdering(t *testing.T) {
 		t.Errorf("ordinarystreet formatted %q, want %q", got, want)
 	}
 }
+
+// A line with no house number under a line that reads as a street line is
+// offered as leftover beside the reading that takes it for the street (#310),
+// so the parser can choose the real street line. The leftover costs a
+// confidence step, as the line above the street does.
+func TestAStrayLineBelowTheStreetLineIsOfferedAsLeftover(t *testing.T) {
+	tokens := token.Tokenize("123 MAIN ST\nPVT\nSPRINGFIELD, IL 62701")
+	claims := vocabulary(tokens)
+
+	lines := lastline.LineClaims(tokens, claims)
+	if len(lines) == 0 {
+		t.Fatal("no last line found")
+	}
+	sort.Slice(lines, func(i, j int) bool { return lines[i].Claim.Compare(lines[j].Claim) < 0 })
+
+	var kept, taken bool
+	for _, c := range ordinarystreet.Candidates(tokens, claims, lines[0]) {
+		switch {
+		case c.Address.PrimaryNumber == "123" && c.Address.StreetName == "MAIN" && len(c.Leftover) == 1:
+			kept = true
+		case c.Address.StreetName == "PVT":
+			taken = true
+		}
+	}
+	if !kept {
+		t.Error("no reading keeps 123 MAIN ST as the street with PVT left over")
+	}
+	if !taken {
+		t.Error("the reading that takes PVT as the street is no longer offered")
+	}
+}

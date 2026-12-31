@@ -532,4 +532,22 @@ var OursCases = []Case{
 		Input:  "123 FIRE LANE 9, LOVELL, ME 04051",
 		Want:   "123 FIRE LANE 9\nLOVELL ME 04051",
 	},
+	{
+		Source: "ours",
+		Note:   "an unrecognized word alone below the street line is left over, not the street (go-projectusat#310)",
+		Input:  "123 MAIN ST\nPVT\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a lone direction letter below the street line is left over, not the street (go-projectusat#310)",
+		Input:  "123 MAIN ST\nN\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a floor written number first on its own line below the street is FL n (go-projectusat#310)",
+		Input:  "123 MAIN ST\n2 FL\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST FL 2\nSPRINGFIELD IL 62701",
+	},
 }

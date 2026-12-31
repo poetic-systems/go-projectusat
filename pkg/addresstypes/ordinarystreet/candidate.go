@@ -61,6 +61,48 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 		start = lineStart(tokens, start-1)
 	}
 
+	candidates := streetCandidates(tokens, claims, line, start, end)
+
+	// A line with no house number under one that reads as a street line is
+	// offered as leftover too. See strayLineAbove.
+	if above, ok := strayLineAbove(tokens, claims, start, end); ok {
+		candidates = append(candidates, streetCandidates(tokens, claims, line, above, start)...)
+	}
+
+	return candidates
+}
+
+// strayLineAbove returns the start of the street line above the line that
+// opens at start, when that line has no house number and the one above it
+// opens on one and reads as a whole street line (#310). A line that is not last
+// line shaped and not street line shaped is a business name, an urbanization, a
+// private mailbox, a unit missing its designator or narrative text, and a
+// business name or urbanization comes before the street line, not after it.
+// "123 MAIN ST / PVT / SPRINGFIELD IL 62701" read the street line as a business
+// name and PVT as the street. The reading that keeps 123 MAIN ST as the street
+// and leaves PVT unaccounted for is offered beside it, costing a step of
+// confidence as the leftover tokens above a street do, and the parser's street
+// data and tie-breaks choose between them.
+//
+// A unit line is never what is left here: isSecondaryUnitLine has already read
+// it as the end of the delivery address, and Candidates reaches back over it.
+func strayLineAbove(tokens []token.Token, claims []claim.Claim, start, end int) (int, bool) {
+	if start == 0 || houseNumber.MatchString(tokens[start].Text) {
+		return 0, false
+	}
+
+	above := lineStart(tokens, start-1)
+	if !houseNumber.MatchString(tokens[above].Text) || isUnitOrRoute(tokens[above].Text) ||
+		!readsStreetLine(tokens, claims, above, start) {
+		return 0, false
+	}
+
+	return above, true
+}
+
+// streetCandidates is Candidates for the street line that opens at start and
+// closes at end, with the last line the whole address ends in.
+func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.LineClaim, start, end int) []*address.CandidateAddress {
 	// The street begins at the house number, and anything ahead of it is not
 	// street. aboveLineClaim keeps the line start: it looks at the line above.
 	unit := businessBoundary(tokens, claims, start, end)
