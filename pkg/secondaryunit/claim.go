@@ -8,6 +8,7 @@ import (
 
 	"github.com/poetic-systems/go-projectusat/pkg/address/parser/claim"
 	"github.com/poetic-systems/go-projectusat/pkg/address/parser/token"
+	"github.com/poetic-systems/go-projectusat/pkg/streetsuffixes"
 	"github.com/poetic-systems/go-projectusat/pkg/textutil"
 )
 
@@ -210,7 +211,8 @@ const maxUnitLineChars = 5
 // numbered designator, opening or closing the line, and one or two other words
 // of at most maxUnitLineChars together, which are the number. Without a
 // designator one of those words has to look like a unit number, so PVT is not
-// claimed, and the designator is #, as in bareUnit.
+// claimed, and the designator is #, as in bareUnit. A word that is a street
+// suffix, 3RD ST, is not a unit.
 //
 // Claims does not offer it, because the line alone does not say it: C MART above
 // a street is a business. Only an address type that has found the street line
@@ -242,6 +244,12 @@ func LineClaim(tokens []token.Token, start, end int) (claim.Claim, bool) {
 			}
 
 			continue
+		}
+
+		// A street suffix makes the line a street far more than a unit: 3RD ST
+		// and N ST are cross streets, not units (#310).
+		if _, err := streetsuffixes.Info(word, false); err == nil {
+			return claim.Claim{}, false
 		}
 
 		words = append(words, word)

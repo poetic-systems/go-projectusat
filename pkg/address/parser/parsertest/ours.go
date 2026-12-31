@@ -598,4 +598,10 @@ var OursCases = []Case{
 		Input:  "7 ELEVEN\n9 ELM\nSPRINGFIELD, IL 62701",
 		Want:   "7 ELEVEN\n9 ELM\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "a cross street below a suffixed street is not read as a unit (go-projectusat#310)",
+		Input:  "123 MAIN ST\n3RD ST\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST\nSPRINGFIELD IL 62701",
+	},
 }
