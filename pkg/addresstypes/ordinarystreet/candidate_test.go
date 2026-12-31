@@ -702,6 +702,18 @@ func TestBestReadingDecomposesTheStreetLine(t *testing.T) {
 			},
 		},
 		{
+			// The formatted line is the same with LOT 4 in the street name, so
+			// only the fields tell the two readings apart (#311).
+			name:   "a secondary unit above a highway that ends in one",
+			source: "APT 9\n123 HIGHWAY 9 LOT 4\nHERNDON VA 22071",
+			want: addressReading{
+				confidence: claim.ConfidenceStrong,
+				number:     "123", name: "HIGHWAY 9",
+				designator: "LOT", secondary: "4 APT 9",
+				formatted: "123 HIGHWAY 9 LOT 4 APT 9",
+			},
+		},
+		{
 			name:   "a unit above the street that repeats the placed one",
 			source: "APT 4\n123 MAIN ST APT 4\nHERNDON VA 22071",
 			want: addressReading{
