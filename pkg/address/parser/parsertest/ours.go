@@ -688,4 +688,22 @@ var OursCases = []Case{
 		Input:  "PMB 9\n123 MAIN ST APT 4 PMB 9\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST APT 4 PMB 9\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "a stray line below the street does not replace it when a business name is above (go-projectusat#325)",
+		Input:  "ACME\n123 MAIN ST\nPVT\nSPRINGFIELD, IL 62701",
+		Want:   "ACME\n123 MAIN ST\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a number and letter below the street are a unit when a business name is above (go-projectusat#325)",
+		Input:  "ACME\n123 MAIN ST\n12 D\nSPRINGFIELD, IL 62701",
+		Want:   "ACME\n123 MAIN ST # 12 D\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "a number and one letter below a street with no suffix are a unit, not a second street (go-projectusat#325)",
+		Input:  "100 BROADWAY\n12 D\nSPRINGFIELD, IL 62701",
+		Want:   "100 BROADWAY # 12 D\nSPRINGFIELD IL 62701",
+	},
 }
