@@ -27,12 +27,13 @@ import (
 // job, exactly as it is one level down.
 //
 // The street line is the last line of tokens ahead of the last line proper,
-// except where that line is nothing but a secondary unit. A unit standing alone
+// except where that line is nothing but secondary units. A unit standing alone
 // under the street is a delivery address written across two lines, not a street
 // line of its own, and taking it for one discards the street: "123 MAIN ST /
 // APT 4 / DENVER CO 80201" read a street named APT 4 and dropped 123 MAIN ST
-// entirely. The span reaches back over the line above so the unit is read where
-// it always is, at the end of the delivery address.
+// entirely. The span reaches back over every unit line above so the units are
+// read where they always are, at the end of the delivery address, in written
+// order (#322).
 //
 // A unit or a private mailbox on the line above the street is the other half
 // of that shape, and is read the same way in the other direction: where the
@@ -57,7 +58,7 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 	}
 
 	start := lineStart(tokens, end-1)
-	if start > 0 && isSecondaryUnitLine(claims, start, end) {
+	for start > 0 && isSecondaryUnitLine(claims, start, end) {
 		start = lineStart(tokens, start-1)
 	}
 
@@ -241,13 +242,15 @@ func isPredirectional(claims []claim.Claim, start, end int) bool {
 }
 
 // withAboveUnit returns a reading's accepted claims with the unit or private
-// mailbox on the line immediately above the street line accounted for, and
+// mailbox on the lines immediately above the street line accounted for, and
 // whether the pool offers one that can be.
 //
-// It is isSecondaryUnitLine's rule applied in the other direction: only a
-// line covered by exactly one such claim qualifies, and the same two
-// elements this package already admits at the end of its own line — a
-// secondary unit or a private mailbox — are the only ones offered here.
+// It is isSecondaryUnitLine's rule applied in the other direction: only lines
+// covered by exactly one such claim, or by one run of units unitRuns chains,
+// qualify, and the same two elements this package already admits at the end of
+// its own line — a secondary unit or a private mailbox — are the only ones
+// offered here. Units on several lines above are read in written order, so
+// BLDG 6 / STE 100 over 123 MAIN ST is 123 MAIN ST BLDG 6 STE 100 (#322).
 //
 // Where the reading has already placed a unit, the one above follows it: a unit
 // on a line of its own is taken as a place within the units on the street line,
@@ -265,11 +268,16 @@ func withAboveUnit(tokens []token.Token, claims, accepted []claim.Claim, start i
 	}
 
 	above := lineStart(tokens, start-1)
-	if chained, ok := chainUnit(claims, accepted, above, start, joinAboveUnit); ok {
+	for above > 0 && isSecondaryUnitLine(claims, lineStart(tokens, above-1), start) {
+		above = lineStart(tokens, above-1)
+	}
+
+	units := unitRuns(claims, above, start)
+	if chained, ok := chainUnit(units, accepted, above, start, joinAboveUnit); ok {
 		return chained, true
 	}
 
-	c, ok := spanClaim(claims, above, start,
+	c, ok := spanClaim(units, above, start,
 		hasPart(accepted, claim.PartSecondaryDesignator), hasPart(accepted, claim.PartDetail))
 
 	return append(slices.Clip(accepted), c), ok
@@ -336,18 +344,15 @@ func hasPart(claims []claim.Claim, part claim.Part) bool {
 	return false
 }
 
-// isSecondaryUnitLine reports whether a claim covers the span exactly and reads
-// it as a secondary unit. Exactly is the point: a line holding a unit and
-// something else is a street line that happens to carry a unit, which the tail
-// readings already handle.
+// isSecondaryUnitLine reports whether the span is exactly one secondary unit, or
+// a run of them chained as unitRuns chains them. Exactly is the point: a line
+// holding a unit and something else is a street line that happens to carry a
+// unit, which the tail readings already handle. The span may cross lines, so
+// BLDG 6 / STE 100 on two lines is one run, as BLDG 6 STE 100 is on one (#322).
 func isSecondaryUnitLine(claims []claim.Claim, start, end int) bool {
-	for _, c := range claims {
-		if c.Start() == start && c.End() == end && assigns(c, claim.PartSecondaryDesignator) {
-			return true
-		}
-	}
-
-	return false
+	return slices.ContainsFunc(unitRuns(claims, start, end), func(c claim.Claim) bool {
+		return assigns(c, claim.PartSecondaryDesignator)
+	})
 }
 
 // houseNumber is a bare run of digits, the shape of a house number written
