@@ -688,4 +688,34 @@ var OursCases = []Case{
 		Input:  "PMB 9\n123 MAIN ST APT 4 PMB 9\nSPRINGFIELD, IL 62701",
 		Want:   "123 MAIN ST APT 4 PMB 9\nSPRINGFIELD IL 62701",
 	},
+	{
+		Source: "ours",
+		Note:   "two units on their own lines above the street are both kept, in written order (go-projectusat#322)",
+		Input:  "BLDG 6\nSTE 100\n123 MAIN ST\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "two units on their own lines below the street are both kept, in written order (go-projectusat#322)",
+		Input:  "123 MAIN ST\nBLDG 6\nSTE 100\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "two units on one line below the street are both kept (go-projectusat#322)",
+		Input:  "123 MAIN ST\nBLDG 6 STE 100\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "two units on one line above the street are units, not a business name (go-projectusat#322)",
+		Input:  "BLDG 6 STE 100\n123 MAIN ST\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+	},
+	{
+		Source: "ours",
+		Note:   "units on their own lines above the street follow the street line's unit (go-projectusat#322)",
+		Input:  "BLDG 6\nSTE 100\n123 MAIN ST APT 4\nSPRINGFIELD, IL 62701",
+		Want:   "123 MAIN ST APT 4 BLDG 6 STE 100\nSPRINGFIELD IL 62701",
+	},
 }
