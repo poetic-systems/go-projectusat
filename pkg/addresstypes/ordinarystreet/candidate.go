@@ -61,12 +61,12 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 		start = lineStart(tokens, start-1)
 	}
 
-	candidates := streetCandidates(tokens, claims, line, start, end)
+	candidates := streetCandidates(tokens, claims, line, start, end, nil)
 
 	// A line that might not be a street, under one that reads as a street line,
 	// is offered as a unit or as leftover too. See strayLineAbove.
 	if above, ok := strayLineAbove(tokens, claims, start, end); ok {
-		candidates = append(candidates, streetCandidates(tokens, claims, line, above, start)...)
+		candidates = append(candidates, streetCandidates(tokens, claims, line, above, start, firmAbove(tokens, above))...)
 	}
 
 	return candidates
@@ -86,8 +86,9 @@ func Candidates(tokens []token.Token, claims []claim.Claim, line lastline.LineCl
 // W GATE or 3RD, streetCandidates offers that too.
 //
 // A line that does open on a house number is only stray where it might be a
-// unit and the line above is closed by a suffix or postdirectional: 12 D under
-// 123 MAIN ST is, and 9 ELM under 7 ELEVEN is the street of a business.
+// unit and the line above is closed by a suffix or postdirectional, or the line
+// is a number and one letter: 12 D under 123 MAIN ST or 100 BROADWAY is, and
+// 9 ELM under 7 ELEVEN is the street of a business.
 //
 // A unit line Claims recognizes is never what is left here: isSecondaryUnitLine
 // has already read it as the end of the delivery address, and Candidates
@@ -108,17 +109,45 @@ func strayLineAbove(tokens []token.Token, claims []claim.Claim, start, end int) 
 
 	_, unit := secondaryunit.LineClaim(tokens, start, end)
 
-	return above, unit && closesStreetLine(tokens, claims, above, start)
+	return above, unit && (closesStreetLine(tokens, claims, above, start) || numberAndLetter(tokens, start, end))
+}
+
+// numberAndLetter reports whether the line from start to end is a house number
+// and one letter, as 12 D is. That line is a unit under any street line, with or
+// without a suffix (#325): a street named with one letter is written with its
+// suffix, 12 D ST, and 100 BROADWAY has no suffix to close it.
+func numberAndLetter(tokens []token.Token, start, end int) bool {
+	if end-start != 2 {
+		return false
+	}
+	letter := []rune(tokens[start+1].Text)
+
+	return len(letter) == 1 && unicode.IsLetter(letter[0])
+}
+
+// firmAbove returns the business name claim for the top line, when it is the
+// only line above the street line that opens at start (#325). firmLine names
+// that line after the choice, but a stray line reading leaves it and the stray
+// line as two runs of leftover, where the reading that takes the stray line for
+// the street leaves one. In "ACME / 123 MAIN ST / PVT" that cost the real street.
+// Claiming the firm here puts both readings on the footing they have without it.
+func firmAbove(tokens []token.Token, start int) []claim.Claim {
+	if start == 0 || lineStart(tokens, start-1) != 0 || isUnitOrRoute(tokens[0].Text) {
+		return nil
+	}
+
+	return []claim.Claim{businessClaim(tokens, 0, start)}
 }
 
 // streetCandidates is Candidates for the street line that opens at start and
-// closes at end, with the last line the whole address ends in.
-func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.LineClaim, start, end int) []*address.CandidateAddress {
+// closes at end, with the last line the whole address ends in. firm is a
+// business name on the lines above start, if one is claimed there.
+func streetCandidates(tokens []token.Token, claims []claim.Claim, line lastline.LineClaim, start, end int, firm []claim.Claim) []*address.CandidateAddress {
 	// The street begins at the house number, and anything ahead of it is not
 	// street. withAboveUnit keeps the line start: it looks at the line above.
 	unit := businessBoundary(tokens, claims, start, end)
 
-	var business []claim.Claim
+	business := slices.Clone(firm)
 	if unit > start {
 		business = append(business, businessClaim(tokens, start, unit))
 	}
