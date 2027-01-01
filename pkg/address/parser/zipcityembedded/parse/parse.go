@@ -15,7 +15,6 @@ package parse
 import (
 	"fmt"
 	"regexp"
-	"slices"
 
 	"github.com/poetic-systems/go-projectusat/pkg/address"
 	"github.com/poetic-systems/go-projectusat/pkg/address/parser/claim"
@@ -168,49 +167,38 @@ func (p *Parser) spellOutCity(a *address.Address) {
 	if abbreviated {
 		return
 	}
-	if city := p.zipCityFor(a, known); city != "" {
+	if city := p.zipCityFor(a); city != "" {
 		a.City = city
 	}
 }
 
-// zipCityFor is the city among those known for the ZIP Code that should
-// replace a stated city the code contradicts, or "" to leave it as written.
-// The street has to back the ZIP Code: a street found only in the stated city,
-// or in neither, corrects nothing. Of the known cities that hold the street,
-// it is the one with the fewest ZIP Codes (ELMHURST over NEW YORK); a tie
-// leaves no single answer. See #301.
-func (p *Parser) zipCityFor(a *address.Address, known map[string]bool) string {
+// zipCityFor is the city zipcity recommends for the ZIP Code to replace a
+// stated city the code contradicts, or "" to leave it as written. The street
+// has to back the ZIP Code: a street found only in the stated city, or in
+// neither, corrects nothing. Only a city CitiesRecommendedFor names counts,
+// and only when a single one holds the street; no recommendation, or several,
+// leaves no single answer. No other tie-breaker is used. See #301.
+func (p *Parser) zipCityFor(a *address.Address) string {
 	r := reference{}
 	if street, _ := p.streetAgreement(r, a); street != agrees && street != missingInCity {
 		return ""
 	}
-	zips := map[string][]string{}
-	for city := range known {
-		in := *a
-		in.City = city
-		if street, _ := p.streetAgreement(r, &in); street == agrees {
-			zips[city] = slices.Collect(p.zipcity.ZipsKnownFor(a.Region, city))
-		}
-	}
-	for city := range zips {
-		if smallest(city, zips) {
-			return city
-		}
-	}
-	return ""
-}
-
-// smallest reports whether every other city has more ZIP Codes than this one.
-func smallest(city string, zips map[string][]string) bool {
-	for other, codes := range zips {
-		if other == city {
+	found := ""
+	for state, city := range p.zipcity.CitiesRecommendedFor(zip5.FindStringSubmatch(a.Postal)[1]) {
+		if state != a.Region {
 			continue
 		}
-		if len(codes) <= len(zips[city]) {
-			return false
+		in := *a
+		in.City = city
+		if street, _ := p.streetAgreement(r, &in); street != agrees {
+			continue
 		}
+		if found != "" && found != city {
+			return ""
+		}
+		found = city
 	}
-	return true
+	return found
 }
 
 // readLine is read with the two layers that rewrite a chosen reading rather
